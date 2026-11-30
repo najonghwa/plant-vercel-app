@@ -125,6 +125,23 @@ alter table plant_photos alter column image_url drop not null;
 alter table plant_photos alter column plant_id drop not null;
 alter table plant_photos add column if not exists updated_at timestamptz not null default now();
 
+-- 식물 조언. 사용자 PC의 Claude가 기록을 읽고 써서 넣는다(tools/advice).
+-- 돌 때마다 식물당 한 줄이 쌓이고 최신 줄이 지금 조언이다.
+-- notes는 "이 화분에 대해 알게 된 것", feedback은 사용자가 누른 맞음(good)/틀림(bad).
+create table if not exists plant_advice (
+  id uuid primary key default gen_random_uuid(),
+  plant_id uuid not null references plants(id) on delete cascade,
+  advice text not null,
+  notes text not null default '',
+  data_until timestamptz not null,
+  feedback text check (feedback in ('good', 'bad')),
+  feedback_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists plant_advice_plant_created_idx
+  on plant_advice (plant_id, created_at desc);
+
 create index if not exists watering_logs_plant_date_idx
   on watering_logs (plant_name, watered_at desc);
 

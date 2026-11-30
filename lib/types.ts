@@ -63,6 +63,21 @@ export type DayMemo = {
   created_at?: string;
 };
 
+/** 사용자 PC의 Claude가 기록을 읽고 남긴 조언. 식물당 여러 줄이 쌓이고 최신이 지금 조언이다. */
+export type PlantAdvice = {
+  id: string;
+  plant_id: string;
+  /** 줄마다 조언 하나. */
+  advice: string;
+  /** "이 화분에 대해 알게 된 것". 줄마다 하나, 다음 번 Claude가 이어받아 고친다. */
+  notes: string;
+  /** 이 조언이 읽은 자료의 마지막 시각. 이후에 들어온 기록이 "새 자료"다. */
+  data_until: string;
+  feedback: "good" | "bad" | null;
+  feedback_at: string | null;
+  created_at: string;
+};
+
 export type PlantPhoto = {
   id: string;
   /** null이면 "공통" 기록 — 식물 하나에 묶지 않은 것(화분들 모아 찍은 사진 등). */

@@ -20,13 +20,14 @@ import {
   Plus,
   RefreshCw,
   Settings,
+  Sparkles,
   Sprout,
   StickyNote,
   ThermometerSun,
   Trash2,
   X,
 } from "lucide-react";
-import type { DayMemo, Plant, PlantPhoto, SensorReading, WateringLog } from "@/lib/types";
+import type { DayMemo, Plant, PlantAdvice, PlantPhoto, SensorReading, WateringLog } from "@/lib/types";
 import { latinNameFor } from "@/lib/latinNames";
 import { PlantArt } from "@/lib/plantArt";
 import { noteFor } from "@/lib/plantNotes";
@@ -112,6 +113,14 @@ function shortDate(value: string) {
   return value.slice(5, 10).replace("-", " · ");
 }
 
+/** 조언·노트 글을 줄 단위로 나눈다. 앞에 붙은 "- ", "1." 같은 표시는 화면 목록이 대신한다. */
+function adviceLines(text: string) {
+  return text
+    .split("\n")
+    .map((line) => line.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, "").trim())
+    .filter(Boolean);
+}
+
 /** 기록 목록 정렬 기준. 서버 응답과 같아야 새 기록이 엉뚱한 자리에 끼지 않는다. */
 function sortEntries(list: PlantPhoto[]) {
   return [...list].sort(
@@ -150,7 +159,7 @@ function median(values: number[]) {
 const MIN_GAPS_FOR_LEARNING = 2;
 
 /** 서버 상태를 바꾸지 않는 run() 키. 조회 결과를 무효화하는 카운터를 올리면 안 된다. */
-const READ_ONLY_KEYS = /^(photos$|photo-open:|photo-prepare$|record-prepare$|records:|entries:|entry-prepare$)/;
+const READ_ONLY_KEYS = /^(photos$|photo-open:|photo-prepare$|record-prepare$|records:|entries:|entry-prepare$|advice:)/;
 
 function estimateBaseInterval(waterLevel: string) {
   if (waterLevel === "매우 적게") return 21;
@@ -594,6 +603,9 @@ export default function Page() {
   // 식물 분석에서 보는 그 식물만의 기록. 전체 갤러리(photos)와 따로 둔다.
   const [entries, setEntries] = useState<PlantPhoto[]>([]);
   const [entriesPlantId, setEntriesPlantId] = useState("");
+  // 식물 분석에서 보는 그 식물의 AI 조언(최신부터). 조언 글은 사용자 PC의 Claude가 넣는다.
+  const [adviceRows, setAdviceRows] = useState<PlantAdvice[]>([]);
+  const [advicePlantId, setAdvicePlantId] = useState("");
   const [photosLoaded, setPhotosLoaded] = useState(false);
   const [photosError, setPhotosError] = useState("");
   // 대시보드에서 '물주기'를 누를 때 기록될 날짜. 기본은 오늘이고, 어제 준 것을
@@ -1137,6 +1149,26 @@ export default function Page() {
     await deleteWateringLog(target);
   }
 
+  async function loadAdvice(plantId: string) {
+    const data = await fetchJson<{ advice: PlantAdvice[] }>(
+      `/api/plant-advice?plant_id=${encodeURIComponent(plantId)}`,
+    );
+    setAdvicePlantId((current) => {
+      if (current === plantId) setAdviceRows(data.advice);
+      return current;
+    });
+  }
+
+  /** 맞음/틀림. 이미 누른 것을 다시 누르면 지운다. 다음 번 Claude가 이 평가를 읽는다. */
+  async function rateAdvice(row: PlantAdvice, feedback: "good" | "bad") {
+    const next = row.feedback === feedback ? null : feedback;
+    const data = await fetchJson<{ advice: PlantAdvice }>(`/api/plant-advice/${row.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ feedback: next }),
+    });
+    setAdviceRows((rows) => rows.map((item) => (item.id === data.advice.id ? data.advice : item)));
+  }
+
   async function loadEntries(plantId: string) {
     const data = await fetchJson<{ photos: PlantPhoto[] }>(
       `/api/plant-photos?plant_id=${encodeURIComponent(plantId)}`,
@@ -1582,6 +1614,16 @@ export default function Page() {
     run(`entries:${plantId}`, () => loadEntries(plantId));
   }, [activeTab, selectedPlant?.id, entriesPlantId]);
 
+  useEffect(() => {
+    if (activeTab !== "analysis" || !selectedPlant) return;
+    if (advicePlantId === selectedPlant.id) return;
+
+    const plantId = selectedPlant.id;
+    setAdvicePlantId(plantId);
+    setAdviceRows([]);
+    run(`advice:${plantId}`, () => loadAdvice(plantId));
+  }, [activeTab, selectedPlant?.id, advicePlantId]);
+
   const allGaps = selectedPlant ? wateringGaps(selectedPlant.logs) : [];
   // 최근 것만 그린다. 다 그리면 옆으로 넘치고 막대가 실처럼 가늘어진다.
   const MAX_BARS = 20;
@@ -1593,6 +1635,7 @@ export default function Page() {
    * 새 식물 이름 아래 그려지던 것을 막는다. 효과는 그리고 난 뒤에 돈다.
    */
   const ownedEntries = selectedPlant && entriesPlantId === selectedPlant.id ? entries : [];
+  const ownedAdvice = selectedPlant && advicePlantId === selectedPlant.id ? adviceRows : [];
 
   // 기록 탭 모아보기: 고른 식물이 있으면 그 식물만 따로 받은 목록, 없으면 최신 전체.
   const shownRecords = recordFilter ? (filteredKey === recordFilter ? filteredRecords : []) : photos;
@@ -2035,6 +2078,84 @@ export default function Page() {
                       </div>
 
                     </div>
+                  </div>
+
+                  {/* AI 조언. 글은 사용자 PC의 Claude가 기록을 읽고 넣는다(tools/advice). 사이트는 보여 주고 맞음/틀림만 받는다. */}
+                  <div className="advice-block">
+                    <div className="chart-title advice-title">
+                      <span><Sparkles size={15} /> AI 조언</span>
+                      {ownedAdvice[0] && (
+                        <span className="meta" title={`${localStamp(ownedAdvice[0].data_until)}까지의 기록 반영`}>
+                          {shortDate(localStamp(ownedAdvice[0].created_at))}
+                        </span>
+                      )}
+                    </div>
+
+                    {isBusy(`advice:${selectedPlant.id}`) ? (
+                      <div className="empty compact-empty">불러오는 중</div>
+                    ) : ownedAdvice.length ? (() => {
+                      const [current, ...past] = ownedAdvice;
+                      const rateButtons = (row: PlantAdvice) => (
+                        <span className="advice-rate">
+                          <button
+                            type="button"
+                            className={`rate-btn${row.feedback === "good" ? " on good" : ""}`}
+                            disabled={isBusy(`advice-rate:${row.id}`)}
+                            onClick={() => run(`advice-rate:${row.id}`, () => rateAdvice(row, "good"))}
+                          >
+                            <Check size={13} /> 맞음
+                          </button>
+                          <button
+                            type="button"
+                            className={`rate-btn${row.feedback === "bad" ? " on bad" : ""}`}
+                            disabled={isBusy(`advice-rate:${row.id}`)}
+                            onClick={() => run(`advice-rate:${row.id}`, () => rateAdvice(row, "bad"))}
+                          >
+                            <X size={13} /> 틀림
+                          </button>
+                        </span>
+                      );
+                      return (
+                        <>
+                          <div className="advice-grid">
+                            <div className="advice-now">
+                              <ol className="advice-lines">
+                                {adviceLines(current.advice).map((line, index) => (
+                                  <li key={index}>{line}</li>
+                                ))}
+                              </ol>
+                              {rateButtons(current)}
+                            </div>
+                            {current.notes && (
+                              <div className="advice-notes">
+                                <div className="advice-sub">알게 된 것</div>
+                                <ul>
+                                  {adviceLines(current.notes).map((line, index) => (
+                                    <li key={index}>{line}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                          {past.length > 0 && (
+                            <details className="advice-history">
+                              <summary>지난 조언 {past.length}</summary>
+                              <ul>
+                                {past.map((row) => (
+                                  <li key={row.id}>
+                                    <span className="advice-date">{shortDate(localStamp(row.created_at))}</span>
+                                    <span className="advice-text">{adviceLines(row.advice).join(" · ")}</span>
+                                    {rateButtons(row)}
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          )}
+                        </>
+                      );
+                    })() : (
+                      <div className="empty compact-empty">아직 없음</div>
+                    )}
                   </div>
 
                   <div className="chart-block">

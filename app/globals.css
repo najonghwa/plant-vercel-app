@@ -5375,3 +5375,189 @@ body {
 html {
   overflow-anchor: none;
 }
+
+/* ── AI 조언 (식물 분석 상세) ───────────────────────────────
+   글은 사용자 PC의 Claude가 넣는다. 왼쪽 = 지금 조언, 오른쪽 = 알게 된 것. */
+.advice-block {
+  margin-top: 18px;
+}
+
+.advice-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--ink);
+  padding-bottom: 6px;
+}
+
+.advice-title > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.advice-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 10px;
+}
+
+.advice-now,
+.advice-notes {
+  min-width: 0;
+}
+
+.advice-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: advice;
+}
+
+.advice-lines li {
+  position: relative;
+  counter-increment: advice;
+  padding: 7px 0 7px 26px;
+  border-bottom: 1px dashed var(--paper-line);
+  color: var(--ink);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.advice-lines li::before {
+  content: counter(advice);
+  position: absolute;
+  left: 2px;
+  top: 5px;
+  color: var(--green-strong);
+  font-family: var(--lat);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.advice-notes {
+  border-left: 1px solid var(--ink);
+  background: rgba(255, 255, 255, .25);
+  padding: 8px 12px 10px;
+}
+
+.advice-sub {
+  margin-bottom: 4px;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.advice-notes ul,
+.advice-history ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.advice-notes li {
+  padding: 3px 0;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.advice-notes li::before {
+  content: "\2020  ";
+  color: var(--ink-faint);
+}
+
+.advice-rate {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.rate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .55);
+  padding: 3px 10px;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.rate-btn:hover {
+  border-color: var(--ink-soft);
+  color: var(--ink);
+}
+
+.rate-btn.on.good {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-strong);
+}
+
+.rate-btn.on.bad {
+  border-color: var(--rose);
+  background: var(--rose-soft);
+  color: var(--rose);
+}
+
+.rate-btn:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.advice-history {
+  margin-top: 12px;
+}
+
+.advice-history summary {
+  color: var(--ink-soft);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.advice-history li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  border-bottom: 1px dashed var(--paper-line);
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.advice-history .advice-date {
+  color: var(--ink-faint);
+  font-family: var(--lat);
+  font-size: 13.5px;
+}
+
+.advice-history .advice-text {
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+
+.advice-history .advice-rate {
+  margin-top: 0;
+}
+
+@media (max-width: 760px) {
+  .advice-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .advice-history li {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .advice-history li .advice-rate {
+    grid-column: 2;
+  }
+}

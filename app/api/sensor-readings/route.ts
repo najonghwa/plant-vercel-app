@@ -38,8 +38,40 @@ async function migrateSensorColumns() {
   await query("alter table sensor_readings alter column soil_moisture_pct drop default");
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   await ensureSensorColumns();
+
+  // ?days=N 은 최근 N일의 날짜별 요약(위치마다). 화면은 쓰지 않고, 조언을 쓰는
+  // Claude가 그 기간 온도·습도·빛을 읽는 데 쓴다(tools/advice).
+  const days = Number(new URL(request.url).searchParams.get("days"));
+  if (Number.isInteger(days) && days > 0) {
+    const daily = await query<{
+      day: string;
+      location: string;
+      n: number;
+      temp_min: number;
+      temp_max: number;
+      humidity_avg: number;
+      lux_max: number;
+      soil_avg: number | null;
+    }>(
+      `select
+         to_char((recorded_at at time zone 'Asia/Seoul')::date, 'YYYY-MM-DD') as day,
+         location,
+         count(*)::int as n,
+         round(min(temperature_c), 1)::float8 as temp_min,
+         round(max(temperature_c), 1)::float8 as temp_max,
+         round(avg(humidity_pct), 0)::float8 as humidity_avg,
+         max(light_lux) as lux_max,
+         round(avg(soil_moisture_pct), 0)::float8 as soil_avg
+       from sensor_readings
+       where recorded_at >= now() - make_interval(days => $1)
+       group by 1, 2
+       order by 1 desc, 2`,
+      [Math.min(days, 366)],
+    );
+    return NextResponse.json({ daily });
+  }
 
   // 이전에는 location별 최신 1건만 반환해서 전용 토양센서 장치의 값이 통째로 빠졌고,
   // 그 결과 토양수분 화면이 항상 "수신 대기"로 남았다. 이제 장치별 최신값을 모두 반환한다.
