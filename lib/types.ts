@@ -3,6 +3,8 @@ export type Plant = {
   name: string;
   category: string;
   location: "거실" | "베란다";
+  /** 지금 자리로 옮긴 날(YYYY-MM-DD). 모르면 null. */
+  location_since?: string | null;
   water_level: string;
   sunlight: string;
   memo: string;

@@ -5561,3 +5561,45 @@ html {
     grid-column: 2;
   }
 }
+
+/* 화분 자리(창가·실내). 옮기면 급수 간격이 그 날부터 다시 잡힌다. */
+.spot-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.spot-btn {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  padding: 1px 10px;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.spot-btn:hover:not(:disabled) {
+  border-color: var(--ink-soft);
+  color: var(--ink);
+}
+
+.spot-btn.on {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-strong);
+  cursor: default;
+}
+
+.spot-btn:disabled:not(.on) {
+  opacity: .5;
+  cursor: wait;
+}
+
+.spot-since {
+  margin-left: 2px;
+  color: var(--ink-faint);
+  font-size: 12px;
+}

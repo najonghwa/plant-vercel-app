@@ -10,6 +10,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { plannedInterval, wateringGaps } from "../../lib/wateringInterval.ts";
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -52,7 +53,7 @@ const cell = (text) => String(text ?? "").replace(/\|/g, "/").replace(/\s*\n\s*/
 const logMemo = (memo) => (/^대시보드 물주기/.test(String(memo ?? "").trim()) ? "" : memo);
 const slug = (name) => name.replace(/[\\/:*?"<>|\s]+/g, "_");
 
-const [{ plants }, { logs }, { daily }, { readings }, { memos }, { advice }, common] = await Promise.all([
+const [{ plants }, { logs }, { daily }, { readings }, { memos }, { advice }, common, weather] = await Promise.all([
   get("/api/plants"),
   get("/api/watering-logs"),
   get(`/api/sensor-readings?days=${SENSOR_DAYS}`),
@@ -60,6 +61,7 @@ const [{ plants }, { logs }, { daily }, { readings }, { memos }, { advice }, com
   get("/api/day-memos"),
   get("/api/plant-advice"),
   get("/api/plant-photos?plant_id=none"),
+  get("/api/weather").catch(() => ({ temps: null })),
 ]);
 
 const lastSensorAt = {};
@@ -122,7 +124,8 @@ for (const plant of plants) {
   L.push(`# ${plant.name}`);
   L.push("");
   L.push(`- plant_id: ${plant.id}`);
-  L.push(`- 분류 ${cell(plant.category)} · 자리 ${plant.location} · 물 선호 ${cell(plant.water_level)} · 빛 선호 ${cell(plant.sunlight)}`);
+  const spotName = plant.location === "베란다" ? "창가" : "실내";
+  L.push(`- 분류 ${cell(plant.category)} · 자리 ${spotName}${plant.location_since ? `(${plant.location_since}부터)` : ""} · 물 선호 ${cell(plant.water_level)} · 빛 선호 ${cell(plant.sunlight)}`);
   if (plant.memo) L.push(`- 메모: ${cell(plant.memo)}`);
   if (plant.care_note || plant.environment_recommendation) {
     L.push(`- 관리 메모: ${cell(plant.care_note)} / 권장 환경: ${cell(plant.environment_recommendation)}`);
@@ -139,6 +142,21 @@ for (const plant of plants) {
 
   L.push(`## 급수 (총 ${plantLogs.length}회)`);
   L.push(`평균 간격 — 전체 ${avg(gaps.map((g) => g.gap))}일 · 최근 5회 ${avg(gaps.slice(-5).map((g) => g.gap))}일 · 마지막 급수 ${plantLogs.at(-1)?.watered_at ?? "—"}`);
+  // 사이트 관리판과 같은 식(lib/wateringInterval.ts). 조언이 이와 다르게 권하려면 근거를 댄다.
+  const lastDate = plantLogs.at(-1)?.watered_at;
+  if (lastDate) {
+    const plan = plannedInterval({
+      gaps: wateringGaps(plantLogs.map((l) => l.watered_at).filter((d) => d <= todayKst)),
+      spot: plant.location === "베란다" ? "window" : "indoor",
+      since: plant.location_since ?? null,
+      lastWatered: lastDate,
+      temps: weather.temps,
+      fallback: 7,
+    });
+    const days = Math.max(2, Math.min(60, Math.round(plan.days)));
+    const next = new Date(new Date(`${lastDate}T00:00:00Z`).getTime() + days * DAY).toISOString().slice(0, 10);
+    L.push(`사이트 계산 — 간격 ${days}일(${plan.basis}) → 다음 ${next}, 오늘은 마지막 급수 뒤 ${daysBetween(todayKst, lastDate)}일째`);
+  }
   const months = Object.keys(byMonth).sort().slice(-12);
   if (months.length) L.push(`월별 평균 간격 — ${months.map((m) => `${m.slice(2)} ${avg(byMonth[m])}일(${byMonth[m].length})`).join(" · ")}`);
   L.push("");

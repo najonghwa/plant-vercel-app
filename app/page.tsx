@@ -31,17 +31,16 @@ import type { DayMemo, Plant, PlantAdvice, PlantPhoto, SensorReading, WateringLo
 import { latinNameFor } from "@/lib/latinNames";
 import { PlantArt } from "@/lib/plantArt";
 import { noteFor } from "@/lib/plantNotes";
+import { plannedInterval, wateringGaps as intervalGaps, type DailyTemps } from "@/lib/wateringInterval";
 
 type PlantModel = Plant & {
   logs: WateringLog[];
   lastWatered: string | null;
   interval: number;
-  baseInterval: number;
-  learnedInterval: number | null;
+  /** 간격을 어떻게 잡았는지(창가 기온식·실내 중앙값·흙 센서). 툴팁으로 보인다. */
+  intervalBasis: string;
   /** 첫 급수 기록 날짜. 며칠째 키우는지 세는 기준. */
   firstWatered: string | null;
-  environmentAdjustment: number;
-  recommendationReasons: string[];
   nextDue: string | null;
   dday: number | null;
 };
@@ -144,20 +143,6 @@ function addDays(dateString: string, days: number) {
   return formatLocalDate(d);
 }
 
-/**
- * 평균은 이상치 하나에 통째로 끌려간다. 급수 간격은 "깜빡 잊고 한 달 만에 준 날" 같은
- * 값이 섞이기 쉬워서 중앙값이 실제 습관에 훨씬 가깝다.
- */
-function median(values: number[]) {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
-
-/** 이만큼은 쌓여야 "습관"이라고 볼 수 있다. 간격 1개짜리는 우연에 가깝다. */
-const MIN_GAPS_FOR_LEARNING = 2;
-
 /** 서버 상태를 바꾸지 않는 run() 키. 조회 결과를 무효화하는 카운터를 올리면 안 된다. */
 const READ_ONLY_KEYS = /^(photos$|photo-open:|photo-prepare$|record-prepare$|records:|entries:|entry-prepare$|advice:)/;
 
@@ -168,93 +153,6 @@ function estimateBaseInterval(waterLevel: string) {
   if (waterLevel === "자주") return 4;
   if (waterLevel === "보통~자주") return 5;
   return 7;
-}
-
-function getSeason(dateString: string) {
-  const month = Number(dateString.slice(5, 7));
-  if ([12, 1, 2].includes(month)) return "winter";
-  if ([6, 7, 8].includes(month)) return "summer";
-  if ([3, 4, 5].includes(month)) return "spring";
-  return "fall";
-}
-
-function environmentAdjustmentFor(
-  plant: Plant,
-  environmentReading: SensorReading | undefined,
-  soilReading: SensorReading | undefined,
-  today: string,
-  /** 학습 주기가 없어 기본 주기를 쓸 때만 물 선호도 보정을 추가로 적용한다. */
-  applyWaterPreference: boolean,
-) {
-  let adjustment = 0;
-  const reasons: string[] = [];
-  const season = getSeason(today);
-
-  if (season === "summer") {
-    adjustment -= 1;
-    reasons.push("여름이라 증산량을 반영해 주기를 당김");
-  } else if (season === "winter") {
-    adjustment += 2;
-    reasons.push("겨울이라 생장 둔화를 반영해 주기를 늦춤");
-  }
-
-  if (environmentReading) {
-    if (environmentReading.temperature_c >= 28) {
-      adjustment -= 1;
-      reasons.push(`온도 ${environmentReading.temperature_c}°C로 높아 건조 속도 가산`);
-    } else if (environmentReading.temperature_c <= 16) {
-      adjustment += 1;
-      reasons.push(`온도 ${environmentReading.temperature_c}°C로 낮아 과습 위험 반영`);
-    }
-
-    if (environmentReading.humidity_pct <= 40) {
-      adjustment -= 1;
-      reasons.push(`습도 ${environmentReading.humidity_pct}%로 낮아 수분 소모 가산`);
-    } else if (environmentReading.humidity_pct >= 75) {
-      adjustment += 1;
-      reasons.push(`습도 ${environmentReading.humidity_pct}%로 높아 마름 속도 완화`);
-    }
-
-    // 조도는 순간값이라 밤에 재면 항상 어둡다. 예전에는 밤마다 "빛이 적다"며 주기를
-    // 늦춰, 같은 날에도 낮과 밤에 상태가 뒤집혔다. 밝을 때만 가산하고 어둡다고 빼지 않는다.
-    if (environmentReading.light_lux >= 900) {
-      adjustment -= 1;
-      reasons.push(`조도 ${environmentReading.light_lux}lx로 높아 증산량 가산`);
-    }
-  } else {
-    reasons.push(
-      `최근 ${SENSOR_STALE_HOURS}시간 안에 들어온 구역 온습도/조도 값이 없어 기록 기반 주기를 사용`,
-    );
-  }
-
-  // 토양센서를 떼면 기기가 0을 보내는 경우가 있는데, 그걸 "완전히 말랐다"로 읽으면
-  // 멀쩡한 식물이 계속 긴급으로 뜬다. 실측이 있을 때만 반영한다.
-  const soilMoisture = soilReading?.soil_moisture_pct ?? null;
-  if (soilMoisture !== null) {
-    if (soilMoisture <= 28) {
-      adjustment -= 2;
-      reasons.push(`연결 토양수분 ${soilMoisture}%로 낮아 우선 확인 권장`);
-    } else if (soilMoisture >= 65) {
-      adjustment += 2;
-      reasons.push(`연결 토양수분 ${soilMoisture}%로 높아 과습 주의`);
-    }
-  } else {
-    reasons.push("토양수분 실측값이 없어 환경/기록 기반으로 판단");
-  }
-
-  if (applyWaterPreference) {
-    const level = plant.water_level ?? "";
-    // "적게~보통", "보통~자주" 같은 복합 값은 이미 기본 주기에 반영돼 있어 제외한다.
-    if (level === "자주") {
-      adjustment -= 1;
-      reasons.push("식물 물 요구가 높은 편");
-    } else if (level === "적게" || level === "매우 적게") {
-      adjustment += 1;
-      reasons.push("식물 물 요구가 낮은 편");
-    }
-  }
-
-  return { adjustment, reasons };
 }
 
 /** 같은 키에 여러 건이 오면 recorded_at이 가장 최신인 값만 남긴다. */
@@ -269,18 +167,23 @@ function latestBy(readings: SensorReading[], keyOf: (reading: SensorReading) => 
   }, {});
 }
 
+/**
+ * 화분마다 다음 급수일을 잡는다. 간격 식은 lib/wateringInterval.ts.
+ * 창가(베란다)는 바깥 기온으로 늘이고 줄이고, 실내(거실)는 옮긴 날 뒤 기록의 중앙값을 쓴다.
+ * 흙 센서가 6시간 안에 값을 보냈을 때만 그 값으로 이틀 당기거나 늦춘다.
+ */
 function buildPlantModel(
   plants: Plant[],
   logs: WateringLog[],
   readings: SensorReading[],
   today: string,
   nowMs: number,
+  temps: DailyTemps | null,
 ) {
   const byPlant = logs.reduce<Record<string, WateringLog[]>>((acc, log) => {
     acc[log.plant_name] = [...(acc[log.plant_name] ?? []), log];
     return acc;
   }, {});
-  const readingByLocation = latestBy(readings, (reading) => reading.location);
   const readingByDevice = latestBy(readings, (reading) => reading.device_id);
 
   return plants.map<PlantModel>((plant) => {
@@ -292,58 +195,44 @@ function buildPlantModel(
     const dates = plantLogs
       .map((log) => log.watered_at.slice(0, 10))
       .filter((date) => date <= today);
-    const gaps = dates
-      .slice(1)
-      .map((date, index) => dateDiff(date, dates[index]))
-      .filter((gap) => gap > 0);
+    const lastWatered = dates.at(-1) ?? null;
 
-    const defaultInterval = estimateBaseInterval(plant.water_level);
-    const recentGaps = gaps.slice(-6);
-    const learnedRaw = recentGaps.length >= MIN_GAPS_FOR_LEARNING ? median(recentGaps) : null;
-    // 학습값이라도 식물의 기본 요구량에서 지나치게 벗어나면 그대로 믿지 않는다.
-    // (한 번 오래 방치한 기록 때문에 "27일마다 주면 된다"가 되던 문제)
-    const learnedInterval =
-      learnedRaw === null
-        ? null
-        : Math.round(
-            Math.min(defaultInterval * 2, Math.max(defaultInterval / 2, learnedRaw)),
-          );
-    const baseInterval = learnedInterval ?? defaultInterval;
-    // 오래된 센서값은 "지금 환경"이 아니므로 주기 계산에서 제외한다.
-    const environmentCandidate = readingByLocation[plant.location];
-    const environmentReading = isFresh(environmentCandidate, nowMs) ? environmentCandidate : undefined;
+    const plan = plannedInterval({
+      gaps: intervalGaps(dates),
+      spot: plant.location === "베란다" ? "window" : "indoor",
+      since: plant.location_since ?? null,
+      lastWatered: lastWatered ?? today,
+      temps,
+      fallback: estimateBaseInterval(plant.water_level),
+    });
+    let days = plan.days;
+    const basis = [`${plant.location === "베란다" ? "창가" : "실내"} — ${plan.basis}`];
+
+    // 흙 센서를 떼면 기기가 0을 보내는 경우가 있는데, 그걸 "완전히 말랐다"로 읽으면
+    // 멀쩡한 식물이 계속 긴급으로 뜬다. 6시간 안에 들어온 실측만 쓴다.
     const soilCandidate =
       plant.soil_sensor_enabled && plant.soil_sensor_device_id
         ? readingByDevice[plant.soil_sensor_device_id]
         : undefined;
-    const soilReading = isFresh(soilCandidate, nowMs) ? soilCandidate : undefined;
-    const environment = environmentAdjustmentFor(
-      plant,
-      environmentReading,
-      soilReading,
-      today,
-      learnedInterval === null,
-    );
-    const interval = Math.max(2, Math.min(30, baseInterval + environment.adjustment));
-    const lastWatered = dates.at(-1) ?? null;
+    const soilMoisture = isFresh(soilCandidate, nowMs) ? soilCandidate?.soil_moisture_pct ?? null : null;
+    if (soilMoisture !== null && soilMoisture <= 28) {
+      days -= 2;
+      basis.push(`흙 ${soilMoisture}%로 말라 이틀 당김`);
+    } else if (soilMoisture !== null && soilMoisture >= 65) {
+      days += 2;
+      basis.push(`흙 ${soilMoisture}%로 젖어 이틀 늦춤`);
+    }
+
+    const interval = Math.max(2, Math.min(60, Math.round(days)));
     const nextDue = lastWatered ? addDays(lastWatered, interval) : null;
-    const recommendationReasons = [
-      learnedInterval
-        ? `최근 급수 간격 중앙값 ${learnedInterval}일을 반영(기록 ${recentGaps.length}구간)`
-        : `기록이 ${MIN_GAPS_FOR_LEARNING}구간에 못 미쳐 기본 주기 ${defaultInterval}일을 사용`,
-      ...environment.reasons,
-    ];
 
     return {
       ...plant,
       logs: plantLogs,
       lastWatered,
       interval,
-      baseInterval,
-      learnedInterval,
+      intervalBasis: basis.join(" · "),
       firstWatered: dates[0] ?? null,
-      environmentAdjustment: environment.adjustment,
-      recommendationReasons,
       nextDue,
       dday: nextDue ? dateDiff(nextDue, today) : null,
     };
@@ -598,6 +487,8 @@ export default function Page() {
   const [plants, setPlants] = useState<Plant[]>([]);
   const [logs, setLogs] = useState<WateringLog[]>([]);
   const [readings, setReadings] = useState<SensorReading[]>([]);
+  /** 동탄 하루 평균기온(지난 200일 + 앞으로 16일). 창가 화분 급수 간격에 쓴다. 못 받으면 null. */
+  const [weather, setWeather] = useState<DailyTemps | null>(null);
   const [memos, setMemos] = useState<DayMemo[]>([]);
   const [photos, setPhotos] = useState<PlantPhoto[]>([]);
   // 식물 분석에서 보는 그 식물만의 기록. 전체 갤러리(photos)와 따로 둔다.
@@ -850,6 +741,19 @@ export default function Page() {
     setCalendarMonth((prev) => (prev === before.slice(0, 7) ? today.slice(0, 7) : prev));
   }, [today]);
 
+  // 날씨는 급수 간격 계산에만 쓴다. 못 받아도 화면은 돌고, 창가 화분은 기록 중앙값으로 잡힌다.
+  useEffect(() => {
+    let alive = true;
+    fetchJson<{ temps: DailyTemps }>("/api/weather")
+      .then((data) => {
+        if (alive) setWeather(data.temps);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [today]);
+
   // 겹쳐 뜨는 창(설정 모달, 사진 크게보기)은 Esc로 닫고, 뒤 페이지가 같이 스크롤되지 않게 막는다.
   const overlayOpen = Boolean(settingsPlantId) || Boolean(recordView);
 
@@ -876,8 +780,8 @@ export default function Page() {
   }, [overlayOpen]);
 
   const model = useMemo(
-    () => buildPlantModel(plants, logs, readings, today, nowMs),
-    [plants, logs, readings, today, nowMs],
+    () => buildPlantModel(plants, logs, readings, today, nowMs, weather),
+    [plants, logs, readings, today, nowMs, weather],
   );
   // 고른 게 없으면 목록을 보여준다. 예전처럼 첫 식물로 넘어가지 않는다.
   const selectedPlant = model.find((plant) => plant.id === selectedPlantId) ?? null;
@@ -1157,6 +1061,19 @@ export default function Page() {
       if (current === plantId) setAdviceRows(data.advice);
       return current;
     });
+  }
+
+  /** 자리 옮기기(창가↔실내). 옮긴 날은 오늘로 남는다. 실내 급수 간격이 이 날부터 다시 잡힌다. */
+  async function moveSpot(plant: Plant, location: Plant["location"]) {
+    const data = await fetchJson<{ plant: Pick<Plant, "id" | "location" | "location_since"> }>(`/api/plants/${plant.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ location }),
+    });
+    setPlants((prev) =>
+      prev.map((item) =>
+        item.id === plant.id ? { ...item, location: data.plant.location, location_since: data.plant.location_since } : item,
+      ),
+    );
   }
 
   /** 맞음/틀림. 이미 누른 것을 다시 누르면 지운다. 다음 번 Claude가 이 평가를 읽는다. */
@@ -2054,6 +1971,24 @@ export default function Page() {
                             <div><dt>물 선호</dt><dd>{selectedPlant.water_level || "—"}</dd></div>
                             <div><dt>빛 선호</dt><dd>{selectedPlant.sunlight || "—"}</dd></div>
                             {selectedPlant.difficulty && <div><dt>난이도</dt><dd>{selectedPlant.difficulty}</dd></div>}
+                            <div>
+                              <dt>자리</dt>
+                              <dd className="spot-pick" title={selectedPlant.location_since ? `옮긴 날 ${selectedPlant.location_since}` : undefined}>
+                                {(["베란다", "거실"] as const).map((location) => (
+                                  <button
+                                    key={location}
+                                    type="button"
+                                    className={`spot-btn${selectedPlant.location === location ? " on" : ""}`}
+                                    aria-pressed={selectedPlant.location === location}
+                                    disabled={selectedPlant.location === location || isBusy(`plant-spot:${selectedPlant.id}`)}
+                                    onClick={() => run(`plant-spot:${selectedPlant.id}`, () => moveSpot(selectedPlant, location))}
+                                  >
+                                    {location === "베란다" ? "창가" : "실내"}
+                                  </button>
+                                ))}
+                                {selectedPlant.location_since && <span className="spot-since">{shortDate(selectedPlant.location_since)}~</span>}
+                              </dd>
+                            </div>
                           </dl>
                           {(selectedPlant.care_note || selectedPlant.environment_recommendation) && (
                             <p className="species-para">
@@ -2067,7 +2002,7 @@ export default function Page() {
                     <div className="plate-data metrics-rail">
                       <div className="analysis-cards">
                         <div className="metric"><span className="meta">총 급수</span><strong>{selectedPlant.logs.length}회</strong></div>
-                        <div className="metric"><span className="meta">최근 평균</span><strong>{selectedPlant.learnedInterval ?? "-"}일</strong></div>
+                        <div className="metric"><span className="meta">주기</span><strong title={selectedPlant.intervalBasis}>{selectedPlant.interval}일</strong></div>
                         <div className="metric">
                           <span className="meta">키운 날</span>
                           <strong title={selectedPlant.firstWatered ? `첫 기록 ${selectedPlant.firstWatered}` : undefined}>

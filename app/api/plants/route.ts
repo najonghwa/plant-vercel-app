@@ -1,35 +1,7 @@
 import { NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
+import { ensurePlantMetadata } from "@/lib/plantMetadata";
 import type { Plant } from "@/lib/types";
-
-// 요청마다 ALTER/CREATE TABLE을 돌리면 식물 목록 조회가 그만큼 느려진다.
-// 프로세스당 한 번만 실행되도록 Promise를 재사용하고, 실패하면 다음 요청에서 다시 시도한다.
-let metadataReady: Promise<void> | null = null;
-
-function ensurePlantMetadata() {
-  if (!metadataReady) {
-    metadataReady = migratePlantMetadata().catch((error) => {
-      metadataReady = null;
-      throw error;
-    });
-  }
-  return metadataReady;
-}
-
-async function migratePlantMetadata() {
-  await query("alter table plants add column if not exists difficulty text not null default ''");
-  await query("alter table plants add column if not exists environment_recommendation text not null default ''");
-  await query("alter table plants add column if not exists care_note text not null default ''");
-  await query(
-    `create table if not exists plant_sensor_configs (
-       plant_id uuid primary key references plants(id) on delete cascade,
-       soil_sensor_enabled boolean not null default false,
-       soil_sensor_device_id text,
-       created_at timestamptz not null default now(),
-       updated_at timestamptz not null default now()
-     )`,
-  );
-}
 
 export async function GET() {
   await ensurePlantMetadata();
@@ -40,6 +12,7 @@ export async function GET() {
        p.name,
        p.category,
        p.location,
+       to_char(p.location_since, 'YYYY-MM-DD') as location_since,
        p.water_level,
        p.sunlight,
        p.memo,
@@ -90,7 +63,7 @@ export async function POST(request: Request) {
   const plants = await query<Plant>(
     `insert into plants (name, category, location, water_level, sunlight, memo, difficulty, environment_recommendation, care_note)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-     returning id, name, category, location, water_level, sunlight, memo, difficulty, environment_recommendation, care_note, created_at, updated_at`,
+     returning id, name, category, location, to_char(location_since, 'YYYY-MM-DD') as location_since, water_level, sunlight, memo, difficulty, environment_recommendation, care_note, created_at, updated_at`,
     [
       name,
       String(body.category ?? ""),
