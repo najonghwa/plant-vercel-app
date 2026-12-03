@@ -5,9 +5,9 @@ export type Plant = {
   location: "거실" | "베란다";
   /** 지금 자리로 옮긴 날(YYYY-MM-DD). 모르면 null. */
   location_since?: string | null;
-  /** 보낸 날(YYYY-MM-DD). 있으면 관리판·급수에서 빠지고 기록은 남는다. */
+  /** 정리한 날(YYYY-MM-DD). 있으면 관리판·급수에서 빠지고 기록은 남는다. */
   retired_at?: string | null;
-  /** 보낸 까닭(죽음·나눔·기타). */
+  /** 정리한 까닭(죽음·나눔·기타). */
   retired_note?: string;
   water_level: string;
   sunlight: string;

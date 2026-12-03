@@ -8,7 +8,7 @@ type Params = {
 
 /**
  * 완전히 지운다. 급수 기록의 식물 연결, 사진·조언·설정이 함께 사라지므로
- * 보낸 식물에서만 받는다(화면도 보낸 식물 상세에만 지우기를 둔다).
+ * 정리한 식물에서만 받는다(화면도 키웠던 식물 상세에만 지우기를 둔다).
  */
 export async function DELETE(_request: Request, { params }: Params) {
   const { id } = await params;
@@ -22,7 +22,7 @@ export async function DELETE(_request: Request, { params }: Params) {
     return NextResponse.json({ error: "식물을 찾을 수 없습니다." }, { status: 404 });
   }
   if (!plant.retired_at) {
-    return NextResponse.json({ error: "보낸 식물만 지울 수 있음" }, { status: 409 });
+    return NextResponse.json({ error: "정리한 식물만 지울 수 있음" }, { status: 409 });
   }
 
   await withTransaction(async (tx) => {
@@ -53,7 +53,7 @@ function seoulToday() {
 const RETIRE_NOTES = ["죽음", "나눔", "기타"];
 
 /**
- * 이름·분류·자리·보낸 날을 고친다.
+ * 이름·분류·자리·정리한 날을 고친다.
  * 자리(거실=실내, 베란다=창가)를 바꾸면 옮긴 날(location_since)도 같이 남긴다.
  * 날을 따로 주지 않으면 오늘. 실내 급수 간격은 이 날 뒤 기록으로 잡는다.
  *
@@ -62,8 +62,8 @@ const RETIRE_NOTES = ["죽음", "나눔", "기타"];
  * 급수 기록과 펌프 명령은 식물 이름을 글자로 따로 들고 있고 화면도 그 글자로
  * 기록을 묶는다. 이름을 바꾸면 그 글자까지 같이 바꿔야 기록이 따라온다.
  *
- * 보낸 날(retired_at)을 넣으면 관리판·급수에서 빠지고 급수·사진·조언은 그대로 남는다.
- * 보낼 때 자동급수를 끄고 대기 중인 펌프 명령을 취소한다. null이면 되돌린다.
+ * 정리한 날(retired_at)을 넣으면 관리판·급수에서 빠지고 급수·사진·조언은 그대로 남는다.
+ * 정리할 때 자동급수를 끄고 대기 중인 펌프 명령을 취소한다. null이면 다시 키운다.
  */
 export async function PATCH(request: Request, { params }: Params) {
   const { id } = await params;
@@ -114,7 +114,7 @@ export async function PATCH(request: Request, { params }: Params) {
   if (body.retired_at !== undefined) {
     retiredAt = body.retired_at === null ? null : String(body.retired_at);
     if (retiredAt !== null && (!DATE_RE.test(retiredAt) || retiredAt > seoulToday())) {
-      return NextResponse.json({ error: "보낸 날은 오늘이나 지난 날짜" }, { status: 400 });
+      return NextResponse.json({ error: "정리한 날은 오늘이나 지난 날짜" }, { status: 400 });
     }
     retiredNote = retiredAt === null ? "" : RETIRE_NOTES.includes(String(body.retired_note)) ? String(body.retired_note) : "기타";
   }
@@ -136,7 +136,7 @@ export async function PATCH(request: Request, { params }: Params) {
       [id, name, category, location, locationSince, retiredAt, retiredNote],
     );
     if (retiring) {
-      // 보낸 화분에 펌프가 물을 주지 않게 한다. 되돌려도 자동급수는 다시 켜야 돈다.
+      // 정리한 화분에 펌프가 물을 주지 않게 한다. 다시 키워도 자동급수는 다시 켜야 돈다.
       await tx("update plant_automation_configs set enabled = false, updated_at = now() where plant_id = $1", [id]);
       await tx(
         `update pump_commands

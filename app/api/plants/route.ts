@@ -62,8 +62,8 @@ export async function POST(request: Request) {
     [name],
   );
   if (existing) {
-    // 급수 기록은 이름으로 묶이므로 같은 이름을 새로 만들면 옛 기록이 섞인다. 되돌리기로 잇는다.
-    const where = existing.retired_at ? "보낸 식물에 있음(식물 분석에서 되돌리기)" : "이미 있음";
+    // 급수 기록은 이름으로 묶이므로 같은 이름을 새로 만들면 옛 기록이 섞인다. 다시 키우기로 잇는다.
+    const where = existing.retired_at ? "키웠던 식물에 있음(식물 분석에서 다시 키우기)" : "이미 있음";
     return NextResponse.json({ error: `'${name}' — ${where}` }, { status: 409 });
   }
 

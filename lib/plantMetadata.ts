@@ -20,7 +20,7 @@ async function migratePlantMetadata() {
   await query("alter table plants add column if not exists care_note text not null default ''");
   // 지금 자리(창가·실내)로 옮긴 날. 실내 급수 간격은 이 날 뒤 기록으로 잡는다(lib/wateringInterval.ts).
   await query("alter table plants add column if not exists location_since date");
-  // 보낸 날·까닭. 지우면 급수·사진·조언이 다 사라져서, 죽거나 나눈 식물은 지우지 않고 보낸다.
+  // 정리한 날·까닭. 지우면 급수·사진·조언이 다 사라져서, 죽거나 나눈 식물은 지우지 않고 정리한다.
   await query("alter table plants add column if not exists retired_at date");
   await query("alter table plants add column if not exists retired_note text not null default ''");
   await query(

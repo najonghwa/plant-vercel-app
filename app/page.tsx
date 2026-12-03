@@ -259,7 +259,7 @@ const TABLE_COLUMNS: Array<{ key: TableKey; label: string; numeric?: boolean }> 
   { key: "note", label: "메모" },
 ];
 
-/** 보낸 까닭. 서버(app/api/plants/[id])와 같은 목록. */
+/** 정리한 까닭. 서버(app/api/plants/[id])와 같은 목록. */
 const RETIRE_NOTES = ["죽음", "나눔", "기타"] as const;
 type RetireNote = (typeof RETIRE_NOTES)[number];
 
@@ -516,9 +516,9 @@ export default function Page() {
   /** 전체 현황 표의 정렬. 같은 칸을 다시 누르면 방향이 뒤집힌다. */
   const [tableSort, setTableSort] = useState<{ key: TableKey; dir: 1 | -1 }>({ key: "dday", dir: 1 });
   const [settingsPlantId, setSettingsPlantId] = useState<string | null>(null);
-  // 관리판 카드의 '보내기'. 누르면 카드 안에서 까닭을 고르고 한 번 더 눌러 보낸다.
+  // 관리판 카드의 '정리'. 누르면 카드 안에서 까닭을 고르고 한 번 더 눌러 정리한다.
   const [retireDraft, setRetireDraft] = useState<{ id: string; note: RetireNote } | null>(null);
-  // 보낸 식물 상세의 '지우기'. 한 번 누르면 확인 줄이 뜨고, 거기서 다시 눌러야 지운다.
+  // 키웠던 식물 상세의 '지우기'. 한 번 누르면 확인 줄이 뜨고, 거기서 다시 눌러야 지운다.
   const [purgeId, setPurgeId] = useState<string | null>(null);
   const [newPlant, setNewPlant] = useState(blankPlant);
   // 캘린더 팝업의 기록 폼. 기록 탭 폼과 상태를 나눠 서로의 입력이 지워지지 않게 한다.
@@ -793,7 +793,7 @@ export default function Page() {
     () => buildPlantModel(plants, logs, readings, today, nowMs, weather),
     [plants, logs, readings, today, nowMs, weather],
   );
-  // 보낸 식물은 관리판·현황·급수·설정에서 빠지고, 식물 분석의 '보낸 식물'에 기록째 남는다.
+  // 정리한 식물은 관리판·현황·급수·설정에서 빠지고, 식물 분석의 '키웠던 식물'에 기록째 남는다.
   const model = useMemo(() => allModel.filter((plant) => !plant.retired_at), [allModel]);
   const retiredModel = useMemo(
     () =>
@@ -802,7 +802,7 @@ export default function Page() {
         .sort((a, b) => (b.retired_at ?? "").localeCompare(a.retired_at ?? "") || a.name.localeCompare(b.name, "ko")),
     [allModel],
   );
-  /** 고르는 칸의 식물. 보낸 식물은 이미 그 식물로 고른 기록을 고칠 때만 남긴다. */
+  /** 고르는 칸의 식물. 정리한 식물은 이미 그 식물로 고른 기록을 고칠 때만 남긴다. */
   const plantChoices = (chosen: string) => allModel.filter((plant) => !plant.retired_at || plant.id === chosen);
   // 고른 게 없으면 목록을 보여준다. 예전처럼 첫 식물로 넘어가지 않는다.
   const selectedPlant = allModel.find((plant) => plant.id === selectedPlantId) ?? null;
@@ -916,8 +916,9 @@ export default function Page() {
   }
 
   /**
-   * 보내기(죽음·나눔 등). 지우지 않고 보낸 날만 적어 관리판에서 뺀다.
-   * 급수·사진·조언은 그대로 남아 식물 분석의 '보낸 식물'에서 본다. 서버가 자동급수도 끈다.
+   * 정리(죽음·나눔 등). 지우지 않고 정리한 날만 적어 관리판에서 뺀다.
+   * 급수·사진·조언은 그대로 남아 식물 분석의 '키웠던 식물'에서 본다. 서버가 자동급수도 끈다.
+   * 이미 정리한 식물에 같은 날로 다시 부르면 까닭만 바뀐다.
    */
   async function setRetired(plant: Plant, retired: { at: string; note: RetireNote } | null) {
     await run(`plant:${plant.id}`, async () => {
@@ -942,7 +943,7 @@ export default function Page() {
     });
   }
 
-  /** 완전히 지우기. 보낸 식물 상세에서 두 번 눌러야 온다(서버도 보낸 식물만 받는다). */
+  /** 완전히 지우기. 키웠던 식물 상세에서 두 번 눌러야 온다(서버도 정리한 식물만 받는다). */
   async function purgePlant(plant: Plant) {
     await run(`plant:${plant.id}`, async () => {
       await fetchJson<{ deleted: Plant }>(`/api/plants/${plant.id}`, { method: "DELETE" });
@@ -1849,7 +1850,7 @@ export default function Page() {
                               disabled={isBusy(`plant:${plant.id}`)}
                               onClick={() => setRetired(plant, { at: today, note: retireDraft.note })}
                             >
-                              보내기
+                              정리
                             </button>
                             <button type="button" className="icon-btn sm" title="취소" onClick={() => setRetireDraft(null)}>
                               <X size={14} />
@@ -1876,7 +1877,7 @@ export default function Page() {
                           )}
                           <button
                             className="icon-btn sm"
-                            title="보내기 — 관리판에서 빼고 기록은 남김"
+                            title="정리 — 관리판에서 빼고 기록은 남김"
                             onClick={() => setRetireDraft({ id: plant.id, note: "죽음" })}
                           >
                             <Archive size={14} />
@@ -1994,7 +1995,7 @@ export default function Page() {
                 {retiredModel.length > 0 && (
                   <>
                     <div className="retired-head">
-                      <span>보낸 식물</span>
+                      <span>키웠던 식물</span>
                       <span className="meta">{retiredModel.length}종</span>
                     </div>
                     <div className="plant-picker retired-picker">
@@ -2013,7 +2014,7 @@ export default function Page() {
                             {latinNameFor(plant.name) && <em className="latin">{latinNameFor(plant.name)}</em>}
                           </span>
                           <span className="retired-tag" title={plant.retired_at ?? undefined}>
-                            {plant.retired_note || "보냄"} {plant.retired_at ? shortDate(plant.retired_at) : ""}
+                            {plant.retired_note || "정리"} {plant.retired_at ? shortDate(plant.retired_at) : ""}
                           </span>
                         </button>
                       ))}
@@ -2039,8 +2040,22 @@ export default function Page() {
                     </h2>
                     {selectedPlant.retired_at && (
                       <div className="retired-actions">
-                        <span className="retired-tag" title={`보낸 날 ${selectedPlant.retired_at}`}>
-                          {selectedPlant.retired_note || "보냄"} {shortDate(selectedPlant.retired_at)}
+                        <span className="spot-pick">
+                          {RETIRE_NOTES.map((note) => (
+                            <button
+                              key={note}
+                              type="button"
+                              className={`spot-btn${selectedPlant.retired_note === note ? " on" : ""}`}
+                              aria-pressed={selectedPlant.retired_note === note}
+                              disabled={isBusy(`plant:${selectedPlant.id}`)}
+                              onClick={() =>
+                                selectedPlant.retired_note !== note &&
+                                setRetired(selectedPlant, { at: selectedPlant.retired_at ?? today, note })
+                              }
+                            >
+                              {note}
+                            </button>
+                          ))}
                         </span>
                         {purgeId === selectedPlant.id ? (
                           <>
@@ -2065,7 +2080,7 @@ export default function Page() {
                               disabled={isBusy(`plant:${selectedPlant.id}`)}
                               onClick={() => setRetired(selectedPlant, null)}
                             >
-                              <ArchiveRestore size={14} /> 되돌리기
+                              <ArchiveRestore size={14} /> 다시 키우기
                             </button>
                             <button
                               type="button"
@@ -2177,7 +2192,7 @@ export default function Page() {
                         </div>
                         {selectedPlant.retired_at ? (
                           <div className="metric">
-                            <span className="meta">보낸 날</span>
+                            <span className="meta">정리한 날</span>
                             <strong title={selectedPlant.retired_note || undefined}>{shortDate(selectedPlant.retired_at)}</strong>
                           </div>
                         ) : (

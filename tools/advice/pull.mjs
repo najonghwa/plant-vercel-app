@@ -79,7 +79,7 @@ const index = [];
 
 for (const plant of plants) {
   if (ONLY && plant.name !== ONLY) continue;
-  if (plant.retired_at) continue; // 보낸 식물은 조언하지 않는다
+  if (plant.retired_at) continue; // 정리한 식물은 조언하지 않는다
 
   const history = advice.filter((a) => a.plant_id === plant.id); // 최신부터
   const last = history[0] ?? null;

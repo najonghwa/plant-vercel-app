@@ -5641,8 +5641,8 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* ── 보낸 식물 (2026-12-03) ─────────────────────────────────
-   휴지통 대신 '보내기'. 관리판에서 빠지고 기록은 식물 분석 아래 '보낸 식물'에 남는다. */
+/* ── 키웠던 식물 (2026-12-03) ───────────────────────────────
+   휴지통 대신 '정리'. 관리판에서 빠지고 기록은 식물 분석 아래 '키웠던 식물'에 남는다. */
 .pcard-actions.retire-row {
   align-items: center;
   gap: 6px;
@@ -5716,9 +5716,16 @@ body {
   gap: 6px;
 }
 
-.retired-actions .retired-tag {
+.retired-actions .spot-pick {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 3px;
   margin-right: 4px;
-  font-size: 13px;
+}
+
+.retired-actions .spot-btn {
+  flex: none;
+  white-space: nowrap;
 }
 
 .purge-warn {
