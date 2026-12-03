@@ -7,6 +7,9 @@ create table if not exists plants (
   location text not null check (location in ('거실', '베란다')),
   -- 지금 자리로 옮긴 날. 실내 급수 간격은 이 날 뒤 기록으로 잡는다(lib/wateringInterval.ts).
   location_since date,
+  -- 보낸 날(죽음·나눔 등). 있으면 관리판·급수에서 빠지고 기록은 그대로 남는다.
+  retired_at date,
+  retired_note text not null default '',
   water_level text not null default '보통',
   sunlight text not null default '',
   memo text not null default '',
@@ -21,6 +24,8 @@ alter table plants add column if not exists difficulty text not null default '';
 alter table plants add column if not exists environment_recommendation text not null default '';
 alter table plants add column if not exists care_note text not null default '';
 alter table plants add column if not exists location_since date;
+alter table plants add column if not exists retired_at date;
+alter table plants add column if not exists retired_note text not null default '';
 
 create table if not exists watering_logs (
   id uuid primary key default gen_random_uuid(),

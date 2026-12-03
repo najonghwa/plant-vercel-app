@@ -79,6 +79,7 @@ const index = [];
 
 for (const plant of plants) {
   if (ONLY && plant.name !== ONLY) continue;
+  if (plant.retired_at) continue; // 보낸 식물은 조언하지 않는다
 
   const history = advice.filter((a) => a.plant_id === plant.id); // 최신부터
   const last = history[0] ?? null;
@@ -224,6 +225,6 @@ for (const plant of plants) {
 const pendingFile = path.join(OUT, "pending.json");
 await writeFile(pendingFile, JSON.stringify(pending, null, 2), "utf8");
 console.log(`사이트 ${BASE}`);
-console.log(`조언할 식물 ${pending.length} / 전체 ${plants.length}`);
+console.log(`조언할 식물 ${pending.length} / 키우는 식물 ${plants.filter((p) => !p.retired_at).length}`);
 console.log(index.join("\n"));
 console.log(`채울 파일 ${pendingFile}`);

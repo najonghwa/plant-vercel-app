@@ -6,15 +6,23 @@ type Params = {
   params: Promise<{ id: string }>;
 };
 
+/**
+ * 완전히 지운다. 급수 기록의 식물 연결, 사진·조언·설정이 함께 사라지므로
+ * 보낸 식물에서만 받는다(화면도 보낸 식물 상세에만 지우기를 둔다).
+ */
 export async function DELETE(_request: Request, { params }: Params) {
   const { id } = await params;
 
-  const plant = await queryOne<{ id: string; name: string }>(
-    "select id, name from plants where id = $1",
+  await ensurePlantMetadata();
+  const plant = await queryOne<{ id: string; name: string; retired_at: string | null }>(
+    "select id, name, retired_at::text from plants where id = $1",
     [id],
   );
   if (!plant) {
     return NextResponse.json({ error: "식물을 찾을 수 없습니다." }, { status: 404 });
+  }
+  if (!plant.retired_at) {
+    return NextResponse.json({ error: "보낸 식물만 지울 수 있음" }, { status: 409 });
   }
 
   await withTransaction(async (tx) => {
@@ -42,8 +50,10 @@ function seoulToday() {
   return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 }
 
+const RETIRE_NOTES = ["죽음", "나눔", "기타"];
+
 /**
- * 이름·분류·자리를 고친다.
+ * 이름·분류·자리·보낸 날을 고친다.
  * 자리(거실=실내, 베란다=창가)를 바꾸면 옮긴 날(location_since)도 같이 남긴다.
  * 날을 따로 주지 않으면 오늘. 실내 급수 간격은 이 날 뒤 기록으로 잡는다.
  *
@@ -51,14 +61,28 @@ function seoulToday() {
  *
  * 급수 기록과 펌프 명령은 식물 이름을 글자로 따로 들고 있고 화면도 그 글자로
  * 기록을 묶는다. 이름을 바꾸면 그 글자까지 같이 바꿔야 기록이 따라온다.
+ *
+ * 보낸 날(retired_at)을 넣으면 관리판·급수에서 빠지고 급수·사진·조언은 그대로 남는다.
+ * 보낼 때 자동급수를 끄고 대기 중인 펌프 명령을 취소한다. null이면 되돌린다.
  */
 export async function PATCH(request: Request, { params }: Params) {
   const { id } = await params;
   const body = await request.json().catch(() => ({}));
 
   await ensurePlantMetadata();
-  const plant = await queryOne<{ id: string; name: string; category: string; location: string; location_since: string | null }>(
-    "select id, name, category, location, to_char(location_since, 'YYYY-MM-DD') as location_since from plants where id = $1",
+  const plant = await queryOne<{
+    id: string;
+    name: string;
+    category: string;
+    location: string;
+    location_since: string | null;
+    retired_at: string | null;
+    retired_note: string;
+  }>(
+    `select id, name, category, location,
+            to_char(location_since, 'YYYY-MM-DD') as location_since,
+            to_char(retired_at, 'YYYY-MM-DD') as retired_at, retired_note
+     from plants where id = $1`,
     [id],
   );
   if (!plant) {
@@ -85,6 +109,17 @@ export async function PATCH(request: Request, { params }: Params) {
     locationSince = seoulToday();
   }
 
+  let retiredAt = plant.retired_at;
+  let retiredNote = plant.retired_note;
+  if (body.retired_at !== undefined) {
+    retiredAt = body.retired_at === null ? null : String(body.retired_at);
+    if (retiredAt !== null && (!DATE_RE.test(retiredAt) || retiredAt > seoulToday())) {
+      return NextResponse.json({ error: "보낸 날은 오늘이나 지난 날짜" }, { status: 400 });
+    }
+    retiredNote = retiredAt === null ? "" : RETIRE_NOTES.includes(String(body.retired_note)) ? String(body.retired_note) : "기타";
+  }
+  const retiring = retiredAt !== null && plant.retired_at === null;
+
   if (name !== plant.name) {
     const taken = await queryOne<{ id: string }>("select id from plants where name = $1 and id <> $2", [name, id]);
     if (taken) {
@@ -94,9 +129,22 @@ export async function PATCH(request: Request, { params }: Params) {
 
   await withTransaction(async (tx) => {
     await tx(
-      "update plants set name = $2, category = $3, location = $4, location_since = $5::date, updated_at = now() where id = $1",
-      [id, name, category, location, locationSince],
+      `update plants
+       set name = $2, category = $3, location = $4, location_since = $5::date,
+           retired_at = $6::date, retired_note = $7, updated_at = now()
+       where id = $1`,
+      [id, name, category, location, locationSince, retiredAt, retiredNote],
     );
+    if (retiring) {
+      // 보낸 화분에 펌프가 물을 주지 않게 한다. 되돌려도 자동급수는 다시 켜야 돈다.
+      await tx("update plant_automation_configs set enabled = false, updated_at = now() where plant_id = $1", [id]);
+      await tx(
+        `update pump_commands
+         set status = 'cancelled', completed_at = now()
+         where plant_id = $1 and status in ('pending', 'running')`,
+        [id],
+      );
+    }
     if (name !== plant.name) {
       // 옛날에 들여온 기록은 plant_id 없이 이름만 있는 것도 있어, 이름으로도 맞춘다.
       await tx(
@@ -107,5 +155,16 @@ export async function PATCH(request: Request, { params }: Params) {
     }
   });
 
-  return NextResponse.json({ plant: { ...plant, name, category, location, location_since: locationSince } });
+  return NextResponse.json({
+    plant: {
+      ...plant,
+      name,
+      category,
+      location,
+      location_since: locationSince,
+      retired_at: retiredAt,
+      retired_note: retiredNote,
+      ...(retiring ? { automation_enabled: false } : {}),
+    },
+  });
 }

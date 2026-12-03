@@ -13,6 +13,8 @@ export async function GET() {
        p.category,
        p.location,
        to_char(p.location_since, 'YYYY-MM-DD') as location_since,
+       to_char(p.retired_at, 'YYYY-MM-DD') as retired_at,
+       p.retired_note,
        p.water_level,
        p.sunlight,
        p.memo,
@@ -55,15 +57,20 @@ export async function POST(request: Request) {
 
   // plants.name에 unique 제약이 있어, 같은 이름을 다시 넣으면 예전에는 정체불명의 500이
   // 났다. 무엇이 잘못됐는지 알 수 있는 메시지로 바꾼다.
-  const existing = await queryOne<{ id: string }>("select id from plants where name = $1", [name]);
+  const existing = await queryOne<{ id: string; retired_at: string | null }>(
+    "select id, retired_at::text from plants where name = $1",
+    [name],
+  );
   if (existing) {
-    return NextResponse.json({ error: `'${name}'은(는) 이미 등록된 식물입니다.` }, { status: 409 });
+    // 급수 기록은 이름으로 묶이므로 같은 이름을 새로 만들면 옛 기록이 섞인다. 되돌리기로 잇는다.
+    const where = existing.retired_at ? "보낸 식물에 있음(식물 분석에서 되돌리기)" : "이미 있음";
+    return NextResponse.json({ error: `'${name}' — ${where}` }, { status: 409 });
   }
 
   const plants = await query<Plant>(
     `insert into plants (name, category, location, water_level, sunlight, memo, difficulty, environment_recommendation, care_note)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-     returning id, name, category, location, to_char(location_since, 'YYYY-MM-DD') as location_since, water_level, sunlight, memo, difficulty, environment_recommendation, care_note, created_at, updated_at`,
+     returning id, name, category, location, to_char(location_since, 'YYYY-MM-DD') as location_since, to_char(retired_at, 'YYYY-MM-DD') as retired_at, retired_note, water_level, sunlight, memo, difficulty, environment_recommendation, care_note, created_at, updated_at`,
     [
       name,
       String(body.category ?? ""),

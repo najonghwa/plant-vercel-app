@@ -5,6 +5,10 @@ export type Plant = {
   location: "거실" | "베란다";
   /** 지금 자리로 옮긴 날(YYYY-MM-DD). 모르면 null. */
   location_since?: string | null;
+  /** 보낸 날(YYYY-MM-DD). 있으면 관리판·급수에서 빠지고 기록은 남는다. */
+  retired_at?: string | null;
+  /** 보낸 까닭(죽음·나눔·기타). */
+  retired_note?: string;
   water_level: string;
   sunlight: string;
   memo: string;
@@ -71,7 +75,7 @@ export type PlantAdvice = {
   plant_id: string;
   /** 줄마다 조언 하나. */
   advice: string;
-  /** "이 화분에 대해 알게 된 것". 줄마다 하나, 다음 번 Claude가 이어받아 고친다. */
+  /** 이 화분의 "관찰 노트". 줄마다 하나, 다음 번 Claude가 이어받아 고친다. */
   notes: string;
   /** 이 조언이 읽은 자료의 마지막 시각. 이후에 들어온 기록이 "새 자료"다. */
   data_until: string;

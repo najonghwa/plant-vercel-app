@@ -5,6 +5,8 @@ import type { FormEvent } from "react";
 import {
   Activity,
   AlertTriangle,
+  Archive,
+  ArchiveRestore,
   BarChart3,
   Camera,
   CalendarDays,
@@ -243,7 +245,7 @@ function buildPlantModel(
  * 남은 날을 부호 붙인 숫자로 준다. -1은 하루 늦음, +0은 오늘, +3은 사흘 남음.
  * 낱말("곧 물주기")보다 짧고, 카드마다 폭이 흔들리지 않는다.
  */
-type TableKey = "dday" | "name" | "category" | "last" | "next" | "interval" | "logs" | "note";
+type TableKey = "dday" | "name" | "category" | "last" | "age" | "interval" | "logs" | "note";
 
 /** 표의 칸 하나. 정렬에 쓸 값을 함께 들고 있어 머리글을 누르면 그대로 쓴다. */
 const TABLE_COLUMNS: Array<{ key: TableKey; label: string; numeric?: boolean }> = [
@@ -251,18 +253,22 @@ const TABLE_COLUMNS: Array<{ key: TableKey; label: string; numeric?: boolean }> 
   { key: "name", label: "식물" },
   { key: "category", label: "분류" },
   { key: "last", label: "마지막" },
-  { key: "next", label: "다음" },
+  { key: "age", label: "키운 날", numeric: true },
   { key: "interval", label: "주기", numeric: true },
   { key: "logs", label: "기록", numeric: true },
   { key: "note", label: "메모" },
 ];
 
+/** 보낸 까닭. 서버(app/api/plants/[id])와 같은 목록. */
+const RETIRE_NOTES = ["죽음", "나눔", "기타"] as const;
+type RetireNote = (typeof RETIRE_NOTES)[number];
+
 function statusFor(dday: number | null) {
   if (dday === null) return { label: "—", className: "ok", full: "급수 기록 없음" };
-  if (dday < 0) return { label: String(dday), className: "late", full: `${Math.abs(dday)}일 지났습니다` };
-  if (dday === 0) return { label: "+0", className: "soon", full: "오늘 줄 차례입니다" };
-  if (dday <= 2) return { label: `+${dday}`, className: "soon", full: `${dday}일 남았습니다` };
-  return { label: `+${dday}`, className: "ok", full: `${dday}일 남았습니다` };
+  if (dday < 0) return { label: String(dday), className: "late", full: `${Math.abs(dday)}일 늦음` };
+  if (dday === 0) return { label: "+0", className: "soon", full: "오늘" };
+  if (dday <= 2) return { label: `+${dday}`, className: "soon", full: `${dday}일 남음` };
+  return { label: `+${dday}`, className: "ok", full: `${dday}일 남음` };
 }
 
 /**
@@ -510,6 +516,10 @@ export default function Page() {
   /** 전체 현황 표의 정렬. 같은 칸을 다시 누르면 방향이 뒤집힌다. */
   const [tableSort, setTableSort] = useState<{ key: TableKey; dir: 1 | -1 }>({ key: "dday", dir: 1 });
   const [settingsPlantId, setSettingsPlantId] = useState<string | null>(null);
+  // 관리판 카드의 '보내기'. 누르면 카드 안에서 까닭을 고르고 한 번 더 눌러 보낸다.
+  const [retireDraft, setRetireDraft] = useState<{ id: string; note: RetireNote } | null>(null);
+  // 보낸 식물 상세의 '지우기'. 한 번 누르면 확인 줄이 뜨고, 거기서 다시 눌러야 지운다.
+  const [purgeId, setPurgeId] = useState<string | null>(null);
   const [newPlant, setNewPlant] = useState(blankPlant);
   // 캘린더 팝업의 기록 폼. 기록 탭 폼과 상태를 나눠 서로의 입력이 지워지지 않게 한다.
   const [dayDraft, setDayDraft] = useState({ plantId: "", note: "" });
@@ -779,12 +789,23 @@ export default function Page() {
     };
   }, [overlayOpen]);
 
-  const model = useMemo(
+  const allModel = useMemo(
     () => buildPlantModel(plants, logs, readings, today, nowMs, weather),
     [plants, logs, readings, today, nowMs, weather],
   );
+  // 보낸 식물은 관리판·현황·급수·설정에서 빠지고, 식물 분석의 '보낸 식물'에 기록째 남는다.
+  const model = useMemo(() => allModel.filter((plant) => !plant.retired_at), [allModel]);
+  const retiredModel = useMemo(
+    () =>
+      allModel
+        .filter((plant) => plant.retired_at)
+        .sort((a, b) => (b.retired_at ?? "").localeCompare(a.retired_at ?? "") || a.name.localeCompare(b.name, "ko")),
+    [allModel],
+  );
+  /** 고르는 칸의 식물. 보낸 식물은 이미 그 식물로 고른 기록을 고칠 때만 남긴다. */
+  const plantChoices = (chosen: string) => allModel.filter((plant) => !plant.retired_at || plant.id === chosen);
   // 고른 게 없으면 목록을 보여준다. 예전처럼 첫 식물로 넘어가지 않는다.
-  const selectedPlant = model.find((plant) => plant.id === selectedPlantId) ?? null;
+  const selectedPlant = allModel.find((plant) => plant.id === selectedPlantId) ?? null;
   const settingsPlant = model.find((plant) => plant.id === settingsPlantId) ?? null;
   const availableSensorDevices = useMemo(
     () => Array.from(new Set(readings.map((reading) => reading.device_id))).sort(),
@@ -847,8 +868,8 @@ export default function Page() {
           return plant.category || null;
         case "last":
           return plant.lastWatered;
-        case "next":
-          return plant.nextDue;
+        case "age":
+          return plant.firstWatered ? dateDiff(today, plant.firstWatered) : null;
         case "interval":
           return plant.interval;
         case "logs":
@@ -870,7 +891,7 @@ export default function Page() {
           : String(av).localeCompare(String(bv), "ko");
       return cmp * tableSort.dir || a.name.localeCompare(b.name, "ko");
     });
-  }, [model, tableSort]);
+  }, [model, tableSort, today]);
 
   function sortTableBy(key: TableKey) {
     setTableSort((prev) => (prev.key === key ? { key, dir: prev.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
@@ -894,13 +915,40 @@ export default function Page() {
     });
   }
 
-  async function deletePlant(plant: Plant) {
-    const ok = window.confirm(`'${plant.name}' 식물을 삭제할까요?\n관련 설정도 함께 삭제됩니다.`);
-    if (!ok) return;
+  /**
+   * 보내기(죽음·나눔 등). 지우지 않고 보낸 날만 적어 관리판에서 뺀다.
+   * 급수·사진·조언은 그대로 남아 식물 분석의 '보낸 식물'에서 본다. 서버가 자동급수도 끈다.
+   */
+  async function setRetired(plant: Plant, retired: { at: string; note: RetireNote } | null) {
+    await run(`plant:${plant.id}`, async () => {
+      const data = await fetchJson<{ plant: Partial<Plant> }>(`/api/plants/${plant.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(retired ? { retired_at: retired.at, retired_note: retired.note } : { retired_at: null }),
+      });
+      setPlants((prev) =>
+        prev.map((item) =>
+          item.id === plant.id
+            ? {
+                ...item,
+                retired_at: data.plant.retired_at ?? null,
+                retired_note: data.plant.retired_note ?? "",
+                automation_enabled: data.plant.automation_enabled ?? item.automation_enabled,
+              }
+            : item,
+        ),
+      );
+      setRetireDraft(null);
+      if (retired && settingsPlantId === plant.id) setSettingsPlantId(null);
+    });
+  }
 
+  /** 완전히 지우기. 보낸 식물 상세에서 두 번 눌러야 온다(서버도 보낸 식물만 받는다). */
+  async function purgePlant(plant: Plant) {
     await run(`plant:${plant.id}`, async () => {
       await fetchJson<{ deleted: Plant }>(`/api/plants/${plant.id}`, { method: "DELETE" });
       setPlants((prev) => prev.filter((item) => item.id !== plant.id));
+      setPurgeId(null);
+      setSelectedPlantId("");
       if (settingsPlantId === plant.id) setSettingsPlantId(null);
       // 사진은 DB에서 함께 지워지므로 화면에서도 같이 치운다.
       // 남겨두면 열 때마다 404가 나는 유령 카드가 된다.
@@ -1209,7 +1257,7 @@ export default function Page() {
 
     if (!willHaveImage && !note) return fail("메모를 쓰거나 사진을 넣어주세요.");
     if (!draft.capturedAt) return fail("날짜를 골라주세요.");
-    if (draft.capturedAt > today) return fail("날짜는 오늘 이후로 지정할 수 없습니다.");
+    if (draft.capturedAt > today) return fail("날짜는 오늘까지만");
 
     // 바뀐 칸만 보낸다.
     const body: Record<string, unknown> = {};
@@ -1265,7 +1313,7 @@ export default function Page() {
         if (shot && shot <= today && untouched) {
           exifDate.current = shot;
           setPhotoDraft((prev) => ({ ...prev, capturedAt: shot }));
-          setPhotoDateHint(shot === today ? "" : `사진 찍은 날(${Number(shot.slice(5, 7))}월 ${Number(shot.slice(8, 10))}일)로 맞췄습니다`);
+          setPhotoDateHint(shot === today ? "" : `찍은 날 ${Number(shot.slice(5, 7))}월 ${Number(shot.slice(8, 10))}일로 맞춤`);
         }
       } finally {
         // 실패했을 때 input에 같은 파일이 남아 있으면 다시 골라도 change가 안 뜬다.
@@ -1285,7 +1333,7 @@ export default function Page() {
 
     const capturedAt = photoDraft.capturedAt || today;
     if (capturedAt > today) {
-      window.alert("날짜는 오늘 이후로 지정할 수 없습니다.");
+      window.alert("날짜는 오늘까지만");
       return;
     }
 
@@ -1558,7 +1606,7 @@ export default function Page() {
   const shownRecords = recordFilter ? (filteredKey === recordFilter ? filteredRecords : []) : photos;
   const recordTotal = Object.values(recordCounts).reduce((sum, n) => sum + n, 0) || photos.length;
   const recordFilterOptions = useMemo(() => {
-    const nameOf = new Map(model.map((plant) => [plant.id, plant.name]));
+    const nameOf = new Map(allModel.map((plant) => [plant.id, plant.name]));
     const options = Object.entries(recordCounts)
       .filter(([key, n]) => n > 0 && (key === "none" || nameOf.has(key)))
       .map(([key, n]) => ({ key, n, label: key === "none" ? "공통" : (nameOf.get(key) as string) }));
@@ -1568,7 +1616,7 @@ export default function Page() {
       if (label) options.push({ key: recordFilter, n: 0, label });
     }
     return options.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, "ko"));
-  }, [recordCounts, model, recordFilter]);
+  }, [recordCounts, allModel, recordFilter]);
   const maxGap = Math.max(1, ...analysisGaps.map((item) => item.gap));
 
   return (
@@ -1606,7 +1654,7 @@ export default function Page() {
             {/* 물 준 날짜. ‹ ›로 하루씩, 달력으로 멀리. 브라우저에 붙은 뒤에만 그려
                 서버 시계(UTC)로 그린 날짜가 잠깐 보이지 않게 한다. */}
             {mounted && (
-              <div className={`date-chip ${waterDate === today ? "" : "past"}`} title="물주기를 누를 때 기록될 날짜">
+              <div className={`date-chip ${waterDate === today ? "" : "past"}`} title="물주기 날짜">
                 <button
                   type="button"
                   className="date-step"
@@ -1656,9 +1704,9 @@ export default function Page() {
               title={
                 balconyReading
                   ? balconyStale
-                    ? `센서 마지막 수신 ${balconyAge === null ? "시각 불명" : formatAge(balconyAge)}. ${SENSOR_STALE_HOURS}시간을 넘어 급수 주기 계산에서 제외했습니다. ESP32 전원과 Wi-Fi를 확인하세요.`
+                    ? `센서 끊김 · 마지막 수신 ${balconyAge === null ? "시각 모름" : formatAge(balconyAge)} · ESP32 전원·Wi-Fi 확인`
                     : `센서 연결됨 · ${localStamp(balconyReading.recorded_at)}`
-                  : "센서가 아직 값을 보내지 않았습니다."
+                  : "센서 수신 없음"
               }
             >
               <Home size={13} className="sensor-chip-mark" />
@@ -1694,7 +1742,7 @@ export default function Page() {
             <Activity size={17} /> 식물 분석
           </button>
           <button className={`navitem ${activeTab === "calendar" ? "active" : ""}`} onClick={() => setActiveTab("calendar")}>
-            <CalendarDays size={17} /> Calendar
+            <CalendarDays size={17} /> 달력
           </button>
           <button className={`navitem ${activeTab === "photos" ? "active" : ""}`} onClick={() => setActiveTab("photos")}>
             <StickyNote size={17} /> 기록
@@ -1730,9 +1778,9 @@ export default function Page() {
           {activeTab === "dashboard" && (
             <section className="dash">
               {loading ? (
-                <div className="empty">불러오는 중입니다.</div>
+                <div className="empty">불러오는 중</div>
               ) : filtered.length === 0 ? (
-                <div className="empty">표시할 식물이 없습니다. ‘새 식물’ 메뉴에서 추가해보세요.</div>
+                <div className="empty">식물 없음 · ‘새 식물’에서 추가</div>
               ) : (
                 <div className="plant-grid">
                   {filtered.map((plant, index) => {
@@ -1780,6 +1828,34 @@ export default function Page() {
                           </span>
                         </div>
 
+                        {retireDraft?.id === plant.id ? (
+                          <div className="pcard-actions retire-row">
+                            <span className="spot-pick">
+                              {RETIRE_NOTES.map((note) => (
+                                <button
+                                  key={note}
+                                  type="button"
+                                  className={`spot-btn${retireDraft.note === note ? " on" : ""}`}
+                                  aria-pressed={retireDraft.note === note}
+                                  onClick={() => setRetireDraft({ id: plant.id, note })}
+                                >
+                                  {note}
+                                </button>
+                              ))}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn danger sm"
+                              disabled={isBusy(`plant:${plant.id}`)}
+                              onClick={() => setRetired(plant, { at: today, note: retireDraft.note })}
+                            >
+                              보내기
+                            </button>
+                            <button type="button" className="icon-btn sm" title="취소" onClick={() => setRetireDraft(null)}>
+                              <X size={14} />
+                            </button>
+                          </div>
+                        ) : (
                         <div className="pcard-actions">
                           {wateredOnDate ? (
                             <button
@@ -1798,10 +1874,15 @@ export default function Page() {
                               <Droplets size={15} />{dateLabel} 물주기
                             </button>
                           )}
-                          <button className="icon-btn danger sm" title="식물 삭제" onClick={() => deletePlant(plant)}>
-                            <Trash2 size={14} />
+                          <button
+                            className="icon-btn sm"
+                            title="보내기 — 관리판에서 빼고 기록은 남김"
+                            onClick={() => setRetireDraft({ id: plant.id, note: "죽음" })}
+                          >
+                            <Archive size={14} />
                           </button>
                         </div>
+                        )}
                       </article>
                     );
                   })}
@@ -1880,7 +1961,7 @@ export default function Page() {
               <div className="panel">
                 <div className="panel-title">
                   <h2><Activity size={18} /> 식물 분석</h2>
-                  <span className="meta">{model.length}종 &middot; 눌러서 자세히</span>
+                  <span className="meta">{model.length}종</span>
                 </div>
 
                 <div className="plant-picker">
@@ -1909,6 +1990,36 @@ export default function Page() {
                     );
                   })}
                 </div>
+
+                {retiredModel.length > 0 && (
+                  <>
+                    <div className="retired-head">
+                      <span>보낸 식물</span>
+                      <span className="meta">{retiredModel.length}종</span>
+                    </div>
+                    <div className="plant-picker retired-picker">
+                      {retiredModel.map((plant) => (
+                        <button
+                          key={plant.id}
+                          type="button"
+                          className="pick-item retired"
+                          onClick={() => setSelectedPlantId(plant.id)}
+                        >
+                          <span className="pick-art">
+                            <PlantArt name={plant.name} category={plant.category} />
+                          </span>
+                          <span className="pick-id">
+                            <strong>{plant.name}</strong>
+                            {latinNameFor(plant.name) && <em className="latin">{latinNameFor(plant.name)}</em>}
+                          </span>
+                          <span className="retired-tag" title={plant.retired_at ?? undefined}>
+                            {plant.retired_note || "보냄"} {plant.retired_at ? shortDate(plant.retired_at) : ""}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             </section>
           )}
@@ -1926,6 +2037,48 @@ export default function Page() {
                         <span className="latin h2-latin">{latinNameFor(selectedPlant.name)}</span>
                       )}
                     </h2>
+                    {selectedPlant.retired_at && (
+                      <div className="retired-actions">
+                        <span className="retired-tag" title={`보낸 날 ${selectedPlant.retired_at}`}>
+                          {selectedPlant.retired_note || "보냄"} {shortDate(selectedPlant.retired_at)}
+                        </span>
+                        {purgeId === selectedPlant.id ? (
+                          <>
+                            <span className="purge-warn">사진·조언까지 지움</span>
+                            <button
+                              type="button"
+                              className="btn danger sm"
+                              disabled={isBusy(`plant:${selectedPlant.id}`)}
+                              onClick={() => purgePlant(selectedPlant)}
+                            >
+                              <Trash2 size={14} /> 지우기
+                            </button>
+                            <button type="button" className="btn sm" onClick={() => setPurgeId(null)}>
+                              취소
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="btn sm"
+                              disabled={isBusy(`plant:${selectedPlant.id}`)}
+                              onClick={() => setRetired(selectedPlant, null)}
+                            >
+                              <ArchiveRestore size={14} /> 되돌리기
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn danger sm"
+                              title="완전히 지우기"
+                              onClick={() => setPurgeId(selectedPlant.id)}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="plate plate-3">
@@ -1964,7 +2117,7 @@ export default function Page() {
                               </dl>
                             </>
                           ) : (
-                            <p className="species-para muted">이 식물의 도감 메모가 아직 없습니다.</p>
+                            <p className="species-para muted">도감 메모 없음</p>
                           )}
                           <dl className="species-facts species-own">
                             <div><dt>분류</dt><dd>{selectedPlant.category || "—"}</dd></div>
@@ -1973,6 +2126,9 @@ export default function Page() {
                             {selectedPlant.difficulty && <div><dt>난이도</dt><dd>{selectedPlant.difficulty}</dd></div>}
                             <div>
                               <dt>자리</dt>
+                              {selectedPlant.retired_at ? (
+                                <dd>{selectedPlant.location === "베란다" ? "창가" : "실내"}</dd>
+                              ) : (
                               <dd className="spot-pick" title={selectedPlant.location_since ? `옮긴 날 ${selectedPlant.location_since}` : undefined}>
                                 {(["베란다", "거실"] as const).map((location) => (
                                   <button
@@ -1988,6 +2144,7 @@ export default function Page() {
                                 ))}
                                 {selectedPlant.location_since && <span className="spot-since">{shortDate(selectedPlant.location_since)}~</span>}
                               </dd>
+                              )}
                             </div>
                           </dl>
                           {(selectedPlant.care_note || selectedPlant.environment_recommendation) && (
@@ -2002,14 +2159,30 @@ export default function Page() {
                     <div className="plate-data metrics-rail">
                       <div className="analysis-cards">
                         <div className="metric"><span className="meta">총 급수</span><strong>{selectedPlant.logs.length}회</strong></div>
-                        <div className="metric"><span className="meta">주기</span><strong title={selectedPlant.intervalBasis}>{selectedPlant.interval}일</strong></div>
+                        {selectedPlant.retired_at ? (
+                          <div className="metric">
+                            <span className="meta">마지막 급수</span>
+                            <strong>{selectedPlant.lastWatered ? shortDate(selectedPlant.lastWatered) : "—"}</strong>
+                          </div>
+                        ) : (
+                          <div className="metric"><span className="meta">주기</span><strong title={selectedPlant.intervalBasis}>{selectedPlant.interval}일</strong></div>
+                        )}
                         <div className="metric">
                           <span className="meta">키운 날</span>
                           <strong title={selectedPlant.firstWatered ? `첫 기록 ${selectedPlant.firstWatered}` : undefined}>
-                            {selectedPlant.firstWatered ? `${dateDiff(today, selectedPlant.firstWatered) + 1}일` : "—"}
+                            {selectedPlant.firstWatered
+                              ? `${dateDiff(selectedPlant.retired_at ?? today, selectedPlant.firstWatered) + 1}일`
+                              : "—"}
                           </strong>
                         </div>
-                        <div className="metric"><span className="meta">다음 예정</span><strong>{selectedPlant.nextDue ?? "-"}</strong></div>
+                        {selectedPlant.retired_at ? (
+                          <div className="metric">
+                            <span className="meta">보낸 날</span>
+                            <strong title={selectedPlant.retired_note || undefined}>{shortDate(selectedPlant.retired_at)}</strong>
+                          </div>
+                        ) : (
+                          <div className="metric"><span className="meta">다음 예정</span><strong>{selectedPlant.nextDue ? shortDate(selectedPlant.nextDue) : "—"}</strong></div>
+                        )}
                       </div>
 
                     </div>
@@ -2063,7 +2236,7 @@ export default function Page() {
                             </div>
                             {current.notes && (
                               <div className="advice-notes">
-                                <div className="advice-sub">알게 된 것</div>
+                                <div className="advice-sub">관찰 노트</div>
                                 <ul>
                                   {adviceLines(current.notes).map((line, index) => (
                                     <li key={index}>{line}</li>
@@ -2101,7 +2274,7 @@ export default function Page() {
                     {analysisGaps.length ? (
                       <div className="bars">
                         {analysisGaps.map((item, index) => (
-                          <div className="bar-col" key={`${index}-${item.date}`} title={`${item.date} · 직전 급수와 ${item.gap}일 간격`}>
+                          <div className="bar-col" key={`${index}-${item.date}`} title={`${item.date} · 앞 급수와 ${item.gap}일`}>
                             <div className="bar-val">{item.gap}</div>
                             <div className="bar-track">
                               <div className="bar" style={{ height: `${(item.gap / maxGap) * 100}%` }} />
@@ -2111,7 +2284,7 @@ export default function Page() {
                         ))}
                       </div>
                     ) : (
-                      <div className="empty compact-empty">급수 기록이 2회 이상이면 간격 그래프가 표시됩니다.</div>
+                      <div className="empty compact-empty">급수 2회부터</div>
                     )}
                   </div>
 
@@ -2122,14 +2295,14 @@ export default function Page() {
                     </div>
 
                     {isBusy(`entries:${selectedPlant.id}`) ? (
-                      <div className="empty compact-empty">기록을 불러오는 중입니다.</div>
+                      <div className="empty compact-empty">불러오는 중</div>
                     ) : (
                       <div className="photo-grid">
                         <button
                           type="button"
                           className="record-add"
                           onClick={() => openRecordFor(selectedPlant.id)}
-                          title="이 식물의 기록을 남깁니다"
+                          title="기록 추가"
                         >
                           <Plus size={18} />
                           <span>추가</span>
@@ -2183,7 +2356,7 @@ export default function Page() {
               <div className="calendar-only">
                 <div className="panel calendar-panel">
                   <div className="panel-title">
-                    <h2><CalendarDays size={18} /> Calendar</h2>
+                    <h2><CalendarDays size={18} /> 달력</h2>
                     <div className="month-controls">
                       <button className="icon-btn" onClick={() => setCalendarMonth((prev) => moveMonth(prev, -1))}>
                         <ChevronLeft size={16} />
@@ -2260,7 +2433,9 @@ export default function Page() {
                       <span className="meta">{selectedDateLogs.length}건</span>
                     </div>
                     <div className="water-picker">
-                      {model.map((plant) => {
+                      {allModel
+                        .filter((plant) => !plant.retired_at || plant.logs.some((log) => log.watered_at.slice(0, 10) === selectedDate))
+                        .map((plant) => {
                         const dayLogs = plant.logs.filter((log) => log.watered_at.slice(0, 10) === selectedDate);
                         const on = dayLogs.length > 0;
                         const auto = dayLogs.some((log) => log.source === "automation");
@@ -2272,8 +2447,8 @@ export default function Page() {
                             disabled={isBusy(`water:${plant.id}`)}
                             title={
                               on
-                                ? `${plant.name} — ${auto ? "자동급수" : "기록 있음"}. 누르면 취소합니다.`
-                                : `${plant.name} — 누르면 이 날짜로 급수 기록을 남깁니다.`
+                                ? `${plant.name} · ${auto ? "자동급수" : "물 줌"} · 누르면 취소`
+                                : `${plant.name} · 누르면 이 날 물 줌`
                             }
                             onClick={() => toggleWaterOn(plant, selectedDate)}
                           >
@@ -2352,7 +2527,7 @@ export default function Page() {
                             onChange={(event) => setDayDraft({ ...dayDraft, plantId: event.target.value })}
                           >
                             <option value="">공통</option>
-                            {model.map((plant) => (
+                            {plantChoices(dayDraft.plantId).map((plant) => (
                               <option key={plant.id} value={plant.id}>{plant.name}</option>
                             ))}
                           </select>
@@ -2430,8 +2605,8 @@ export default function Page() {
                       value={photoDraft.plantId}
                       onChange={(event) => setPhotoDraft({ ...photoDraft, plantId: event.target.value })}
                     >
-                      <option value="">공통 (베란다 전체 · 일반 메모)</option>
-                      {model.map((plant) => (
+                      <option value="">공통</option>
+                      {plantChoices(photoDraft.plantId).map((plant) => (
                         <option key={plant.id} value={plant.id}>{plant.name}</option>
                       ))}
                     </select>
@@ -2467,9 +2642,7 @@ export default function Page() {
                       <Camera size={17} />
                       <span>{pendingPhoto ? "다른 사진 고르기" : "사진 찍기 · 고르기"}</span>
                     </label>
-                    <span className="hint">
-                      올릴 때 자동으로 줄여 한 장 200KB 안팎으로 저장합니다. 사진 없이 메모만 남겨도 됩니다.
-                    </span>
+                    <span className="hint">한 장 200KB 안팎으로 줄여 저장 · 메모만도 가능</span>
                   </div>
 
                   <label className="field photo-picker">
@@ -2491,7 +2664,7 @@ export default function Page() {
                       <img src={pendingPhoto.thumb} alt="선택한 사진 미리보기" />
                       <div className="photo-preview-body">
                         <strong>{pendingPhoto.name}</strong>
-                        <span className="meta">약 {Math.round(pendingPhoto.image.length / 1400)}KB로 줄였습니다</span>
+                        <span className="meta">약 {Math.round(pendingPhoto.image.length / 1400)}KB</span>
                         <button
                           type="button"
                           className="btn sm"
@@ -2523,7 +2696,7 @@ export default function Page() {
                     </button>
                     {recordSavedAt > 0 && (
                       <span className="record-saved" role="status">
-                        <Check size={15} /> 저장했습니다
+                        <Check size={15} /> 저장됨
                       </span>
                     )}
                   </div>
@@ -2563,7 +2736,7 @@ export default function Page() {
                 </div>
 
                 {isBusy("photos") || (recordFilter && isBusy(`records:${recordFilter}`)) ? (
-                  <div className="empty">기록을 불러오는 중입니다.</div>
+                  <div className="empty">불러오는 중</div>
                 ) : photosError && !recordFilter ? (
                   <div className="empty">
                     <p>{photosError}</p>
@@ -2611,7 +2784,7 @@ export default function Page() {
                   </div>
                 ) : (
                   <div className="empty">
-                    {recordFilter ? "이 식물의 기록이 아직 없습니다. 위에서 남겨보세요." : "아직 기록이 없습니다. 위에서 첫 기록을 남겨보세요."}
+                    기록 없음
                   </div>
                 )}
               </div>
@@ -2623,13 +2796,9 @@ export default function Page() {
               <div className="panel">
                 <div className="panel-title">
                   <h2><Droplets size={18} /> 자동급수 설정</h2>
-                  <span className="meta">펌프 기준값을 여기서 정합니다</span>
                 </div>
 
-                <p className="hint">
-                  자동급수는 연결된 토양센서 값이 기준 아래일 때만 펌프를 돌립니다.
-                  센서를 지정하지 않은 식물은 켜 두어도 물이 나가지 않습니다.
-                </p>
+                <p className="hint">토양센서 값이 수분 기준 아래일 때만 펌프 작동 · 센서 없는 식물은 꺼 둔 것과 같음</p>
 
                 <form className="bulk-auto" onSubmit={applyBulkAutomation}>
                   <div className="meta">모든 식물에 같은 값 넣기</div>
@@ -2768,7 +2937,7 @@ export default function Page() {
                           {reading ? (
                             <span className={`sensor-age ${stale ? "stale" : "live"}`}>
                               {stale ? <AlertTriangle size={12} /> : <Activity size={12} />}
-                              {age === null ? "시각 불명" : formatAge(age)}
+                              {age === null ? "시각 모름" : formatAge(age)}
                               {stale && " · 수신 끊김"}
                             </span>
                           ) : (
@@ -2791,8 +2960,7 @@ export default function Page() {
                         </div>
                         {reading && stale && (
                           <p className="sensor-note">
-                            마지막 수신이 {SENSOR_STALE_HOURS}시간을 넘어 급수 주기 계산에서 제외했습니다.
-                            ESP32 전원과 Wi-Fi를 확인하세요.
+                            {SENSOR_STALE_HOURS}시간 넘게 수신 없음 · ESP32 전원·Wi-Fi 확인
                           </p>
                         )}
                       </div>
@@ -2834,7 +3002,7 @@ export default function Page() {
                               {moisture === null ? (reading ? "측정 안 함" : "수신 대기") : `${moisture}%`}
                             </span>
                             <span className={`sensor-age ${reading ? (stale ? "stale" : "live") : ""}`}>
-                              {reading ? `${age === null ? "시각 불명" : formatAge(age)}${stale ? " · 수신 끊김" : ""}` : "-"}
+                              {reading ? `${age === null ? "시각 모름" : formatAge(age)}${stale ? " · 수신 끊김" : ""}` : "—"}
                             </span>
                           </div>
                         </div>
@@ -2842,7 +3010,7 @@ export default function Page() {
                     })}
                   </div>
                 ) : (
-                  <div className="empty">토양센서를 연결한 식물이 없습니다. 위 표의 ‘토양센서’ 칸에서 지정하세요.</div>
+                  <div className="empty">토양센서 연결 없음</div>
                 )}
               </div>
             </section>
@@ -2853,7 +3021,6 @@ export default function Page() {
               <div className="panel add-panel">
                 <div className="panel-title">
                   <h2><Plus size={18} /> 새 식물 추가</h2>
-                  <span className="meta">이름만 입력하세요</span>
                 </div>
                 <form className="form-grid add-form simple" onSubmit={addPlant}>
                   <input className="input" required placeholder="식물 이름" value={newPlant.name} onChange={(event) => setNewPlant({ ...newPlant, name: event.target.value })} />
@@ -2861,7 +3028,6 @@ export default function Page() {
                     <CheckCircle size={16} /> 식물 저장
                   </button>
                 </form>
-                <p className="hint">아는 식물이면 설명·학명·그림이 이름에 맞춰 자동으로 붙습니다.</p>
               </div>
             </section>
           )}
@@ -2898,20 +3064,20 @@ export default function Page() {
                 ) : !showsImage ? (
                   <div className="record-noimg">
                     <StickyNote size={22} />
-                    <span>{view.removeImage ? "저장하면 사진이 빠집니다" : "사진 없는 기록"}</span>
+                    <span>{view.removeImage ? "저장하면 사진 빠짐" : "사진 없음"}</span>
                   </div>
                 ) : view.status === "ready" && view.imageUrl ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img src={view.imageUrl} alt={`${view.photo.plant_name ?? "공통"} ${view.photo.captured_at}`} />
                 ) : view.status === "error" ? (
                   <div className="empty compact-empty">
-                    <p>사진을 불러오지 못했습니다.</p>
+                    <p>사진 불러오기 실패</p>
                     <button className="btn sm" onClick={() => loadRecordImage(view.photo)}>
                       <RefreshCw size={14} /> 다시 시도
                     </button>
                   </div>
                 ) : (
-                  <div className="empty compact-empty">사진을 불러오는 중입니다.</div>
+                  <div className="empty compact-empty">불러오는 중</div>
                 )}
               </div>
 
@@ -2958,7 +3124,7 @@ export default function Page() {
                   <span className="meta">식물</span>
                   <select className="select" value={view.draft.plantId} onChange={(event) => setDraft({ plantId: event.target.value })}>
                     <option value="">공통</option>
-                    {model.map((plant) => (
+                    {plantChoices(view.draft.plantId).map((plant) => (
                       <option key={plant.id} value={plant.id}>{plant.name}</option>
                     ))}
                   </select>

@@ -23,7 +23,8 @@
   --radius: 2px;
   --radius-sm: 2px;
   --shadow: none;
-  --lat: var(--font-lat), "Cormorant Garamond", var(--font-kr), "Nanum Myeongjo", Georgia, serif;
+  /* 숫자만 프리텐다드(아래 "J Num"), 라틴 글자는 Cormorant, 섞인 한글은 프리텐다드. */
+  --lat: "J Num", var(--font-lat), "Cormorant Garamond", "Pretendard Variable", Pretendard, var(--font-kr), Georgia, serif;
   --kr: "Pretendard Variable", Pretendard, var(--font-kr), "Nanum Myeongjo", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
 
@@ -5377,7 +5378,7 @@ html {
 }
 
 /* ── AI 조언 (식물 분석 상세) ───────────────────────────────
-   글은 사용자 PC의 Claude가 넣는다. 왼쪽 = 지금 조언, 오른쪽 = 알게 된 것. */
+   글은 사용자 PC의 Claude가 넣는다. 왼쪽 = 지금 조언, 오른쪽 = 관찰 노트. */
 .advice-block {
   margin-top: 18px;
 }
@@ -5602,4 +5603,150 @@ html {
   margin-left: 2px;
   color: var(--ink-faint);
   font-size: 12px;
+}
+
+/* ── 숫자 글꼴 (2026-12-03) ─────────────────────────────────
+   Cormorant 숫자는 라이닝으로 고정해도 획 굵기 차가 커서 옆 한글(프리텐다드)과
+   따로 논다("숫자가 이상한 느낌", 사용자). --lat 맨 앞에 숫자·기호만 담은 글꼴을 둬
+   학명·영문은 그대로 두고 숫자만 프리텐다드로 바꾼다. 파일은 한글 본문이 이미 받는
+   프리텐다드 동적 서브셋과 같은 것(91 = 숫자·라틴, 87 = %, 88 = +)이라 더 받지 않는다. */
+@font-face {
+  font-family: "J Num";
+  src: url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/variable/woff2-dynamic-subset/PretendardVariable.subset.91.woff2") format("woff2-variations");
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0030-0039, U+002C-002F, U+003A, U+2013;
+}
+
+@font-face {
+  font-family: "J Num";
+  src: url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/variable/woff2-dynamic-subset/PretendardVariable.subset.87.woff2") format("woff2-variations");
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0025;
+}
+
+@font-face {
+  font-family: "J Num";
+  src: url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/variable/woff2-dynamic-subset/PretendardVariable.subset.88.woff2") format("woff2-variations");
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+002B;
+}
+
+body {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 보낸 식물 (2026-12-03) ─────────────────────────────────
+   휴지통 대신 '보내기'. 관리판에서 빠지고 기록은 식물 분석 아래 '보낸 식물'에 남는다. */
+.pcard-actions.retire-row {
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+}
+
+.retire-row .spot-pick {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+.retire-row .spot-btn {
+  flex: none;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
+.retire-row .btn {
+  flex: 1 1 auto;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.retire-row .icon-btn.sm {
+  width: 30px;
+  height: 36px;
+}
+
+.retired-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 18px;
+  border-top: 1px dashed var(--line);
+  padding-top: 12px;
+  color: var(--ink-soft);
+  font-family: var(--kr);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.retired-picker {
+  margin-top: 10px;
+}
+
+.pick-item.retired {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-soft);
+}
+
+.pick-item.retired .pick-art {
+  opacity: .55;
+  filter: grayscale(1);
+}
+
+.retired-tag {
+  color: var(--ink-faint);
+  font-family: var(--kr);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.retired-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.retired-actions .retired-tag {
+  margin-right: 4px;
+  font-size: 13px;
+}
+
+.purge-warn {
+  color: var(--rose);
+  font-family: var(--kr);
+  font-size: 12.5px;
+}
+
+/* 카드의 '물 준 날·키운 날'은 영문 소형 대문자 꼴(자간 .12em)이 남아 "키 운 날"처럼
+   벌어져 보였다. 한글 낱말이라 자간 없이 프리텐다드로. */
+.pcard-line em {
+  font-family: var(--kr);
+  font-variant: normal;
+  letter-spacing: 0;
+}
+
+/* 영문 소형 대문자용 자간(.1~.12em)이 한글 이름표에도 걸려 "온 도", "식 물"처럼 벌어졌다.
+   한글이 들어가는 이름표만 자간을 거의 없앤다. 영문만 쓰는 곳(.eyebrow·.tally-item em)은 그대로. */
+.meta,
+.stat-label,
+.sensor-label,
+.pmetric .meta,
+.chart-title,
+.weekday,
+.plant-table thead th,
+.species-facts dt,
+.water-chip em,
+.plate-foot,
+.pcard-where {
+  letter-spacing: .02em;
 }
