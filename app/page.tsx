@@ -794,10 +794,6 @@ export default function Page() {
   const latestByLocation = useMemo(() => latestBy(readings, (reading) => reading.location), [readings]);
   const latestByDevice = useMemo(() => latestBy(readings, (reading) => reading.device_id), [readings]);
   const soilPlants = useMemo(() => model.filter((plant) => plant.soil_sensor_enabled && plant.soil_sensor_device_id), [model]);
-  // 헤더에 늘 띄워두는 센서 표시. 실제로 값을 보내는 곳은 베란다뿐이다.
-  const balconyReading = latestByLocation["베란다"];
-  const balconyAge = sensorAgeHours(balconyReading, nowMs);
-  const balconyStale = !isFresh(balconyReading, nowMs);
   const filtered = useMemo(() => {
     // 급한 것부터. 고를 일이 없어 정렬 칸은 두지 않는다.
     return [...model].sort((a, b) => (a.dday ?? 999) - (b.dday ?? 999));
@@ -1712,31 +1708,6 @@ export default function Page() {
                 />
               </div>
             )}
-
-            {/* 센서: 연결됐으면 초록 테두리, 끊겼으면 붉은 테두리. 값만 보인다. */}
-            <div
-              className={`sensor-chip ${balconyReading && !balconyStale ? "live" : "stale"}`}
-              title={
-                balconyReading
-                  ? balconyStale
-                    ? `센서 끊김 · 마지막 수신 ${balconyAge === null ? "시각 모름" : formatAge(balconyAge)} · ESP32 전원·Wi-Fi 확인`
-                    : `센서 연결됨 · ${localStamp(balconyReading.recorded_at)}`
-                  : "센서 수신 없음"
-              }
-            >
-              <Home size={13} className="sensor-chip-mark" />
-              <span className="sensor-chip-vals">
-                {balconyReading ? (
-                  <>
-                    <b>{balconyReading.temperature_c}&deg;C</b>
-                    <b>{balconyReading.humidity_pct}%</b>
-                    <b>{balconyReading.light_lux}lx</b>
-                  </>
-                ) : (
-                  <b className="sensor-chip-idle">대기 중</b>
-                )}
-              </span>
-            </div>
 
             <button className="icon-btn refresh-btn" onClick={loadAll} disabled={loading} title="새로고침" aria-label="새로고침">
               <RefreshCw size={15} />

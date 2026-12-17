@@ -3188,86 +3188,6 @@ h1 {
   align-items: center;
 }
 
-.sensor-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  background: rgba(255, 255, 255, .38);
-  padding: 6px 12px;
-  font-family: var(--lat);
-  font-variant-numeric: lining-nums;
-  white-space: nowrap;
-  cursor: default;
-}
-
-.sensor-chip-loc {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-family: var(--kr);
-  font-size: 12.5px;
-  font-weight: 800;
-  color: var(--ink);
-}
-
-.sensor-chip-vals {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 9px;
-}
-
-.sensor-chip-vals b {
-  font-weight: 500;
-  font-size: 15px;
-  color: var(--ink);
-}
-
-/* 값 사이를 얇은 괘선으로 나눈다 */
-.sensor-chip-vals b + b {
-  border-left: 1px solid var(--paper-line);
-  padding-left: 9px;
-}
-
-.sensor-chip-age {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border-left: 1px solid var(--line);
-  padding-left: 10px;
-  font-family: var(--kr);
-  font-style: normal;
-  font-size: 12px;
-  color: var(--ink-faint);
-}
-
-.sensor-chip.live .sensor-chip-age {
-  color: var(--green);
-}
-
-.sensor-chip.stale {
-  border-color: var(--rose);
-}
-
-.sensor-chip.stale .sensor-chip-age {
-  border-left-color: var(--rose);
-  color: var(--rose);
-}
-
-@media (max-width: 640px) {
-  .sensor-chip {
-    flex-wrap: wrap;
-    gap: 6px 10px;
-    white-space: normal;
-  }
-
-  .sensor-chip-age {
-    border-left: 0;
-    padding-left: 0;
-  }
-}
-
 
 /* ── 카드를 한 뼘 줄인다 ────────────────────────────────────
    구역(베란다/거실)은 카드에서 뺐다. 이름과 학명이면 알아본다. */
@@ -3460,7 +3380,6 @@ body {
 .modal-head h2,
 .pcard-id strong,
 .plant-list-item > span:first-child > span:first-child,
-.sensor-chip-loc,
 .soil-head strong,
 .calendar-item strong {
   font-weight: 700;
@@ -3502,7 +3421,6 @@ body {
 .dash-bar,
 .photo-card,
 .plate-figure,
-.sensor-chip,
 .modal,
 .photo-viewer,
 .day-detail {
@@ -3640,11 +3558,6 @@ body {
   box-shadow: var(--lift-1);
 }
 
-/* 살아 있는 센서는 맥박처럼 */
-.sensor-chip.live .sensor-chip-age svg {
-  animation: pulse 2.4s ease-in-out infinite;
-}
-
 /* 물 주고 나면 도장이 찍히듯 */
 .water-btn.done {
   animation: rise .3s var(--ease-out) backwards;
@@ -3664,7 +3577,7 @@ body {
 
 /* ═══════════════════════════════════════════════════════════════════════
    헤더 계기판 (2026-09-08)
-   센서·날짜·새로고침을 같은 높이의 칸으로 한 줄에. 제목 옆에 크기가 제각각인
+   집계·날짜·새로고침을 같은 높이의 칸으로 한 줄에. 제목 옆에 크기가 제각각인
    상자가 서 있던 것을 정리한다. 관리판의 '물 준 날짜' 상자는 여기로 흡수.
    ═══════════════════════════════════════════════════════════════════════ */
 
@@ -3677,36 +3590,6 @@ body {
 .instruments > * {
   height: 42px;
   box-sizing: border-box;
-}
-
-/* 센서 칸: 연결 상태는 테두리 색으로만 말한다 */
-.sensor-chip {
-  align-items: center;
-  padding: 0 12px;
-  border-width: 1.5px;
-}
-
-.sensor-chip.live {
-  border-color: var(--green);
-}
-
-.sensor-chip.live .sensor-chip-loc svg {
-  color: var(--green);
-}
-
-.sensor-chip.stale {
-  border-color: var(--rose);
-}
-
-.sensor-chip.stale .sensor-chip-loc svg {
-  color: var(--rose);
-}
-
-.sensor-chip-idle {
-  font-family: var(--kr);
-  font-weight: 500;
-  font-size: 13px;
-  color: var(--ink-faint);
 }
 
 /* 날짜 칸 */
@@ -3821,11 +3704,6 @@ body {
 @media (max-width: 640px) {
   .instruments {
     gap: 8px;
-  }
-
-  .sensor-chip {
-    flex-wrap: nowrap;
-    white-space: nowrap;
   }
 
   .date-label {
@@ -4087,14 +3965,6 @@ body {
 .tally-item.today b { color: var(--amber); }
 .tally-item.soon b { color: var(--green); }
 
-/* 센서 칸에서 지역 이름을 뺐다. 집 표시만 남긴다. */
-.sensor-chip-mark {
-  color: var(--ink-faint);
-  flex: none;
-}
-
-.sensor-chip.live .sensor-chip-mark { color: var(--green); }
-.sensor-chip.stale .sensor-chip-mark { color: var(--rose); }
 
 /* 전체 현황 표: 아홉 칸으로 줄여 한 화면에 */
 .plant-table {
@@ -6426,5 +6296,20 @@ body {
     flex-basis: 100%;
     justify-content: center;
     margin-left: 0;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   머리 센서 칸 걷어냄 (2026-12-18)
+   폰에서는 날짜 칸이 남는 폭을 채워 집계 줄과 오른쪽 끝이 맞는다.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 640px) {
+  .instruments > .date-chip {
+    flex: 1 1 auto;
+  }
+
+  .date-chip .date-label {
+    flex: 1 1 auto;
   }
 }
