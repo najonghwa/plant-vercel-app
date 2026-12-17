@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Nanum_Myeongjo } from "next/font/google";
 import "./globals.css";
 
@@ -23,6 +23,11 @@ const korean = Nanum_Myeongjo({
 export const metadata: Metadata = {
   title: "J's Smart Farm",
   description: "식물 급수 기록과 ESP32 센서값을 관리하는 대시보드",
+};
+
+// 폰 브라우저·설치한 앱의 위쪽 상태 줄 색. 머리 줄(--paper-deep)과 같게 둔다.
+export const viewport: Viewport = {
+  themeColor: "#e8dec6",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
