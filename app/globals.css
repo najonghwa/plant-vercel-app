@@ -5757,3 +5757,499 @@ body {
 .pcard-where {
   letter-spacing: .02em;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   돌봄 단추 · 기록 창 하나로 (2026-12-17)
+   분갈이 같은 일은 낱말을 쓰지 않고 누른다. 기록은 어디서 남기든 같은 창 하나.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* 돌봄 그림. 크기는 놓이는 자리에서 정한다. */
+.care-art {
+  display: block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--ink);
+}
+
+/* ── 관리판 돌봄 줄: 카드의 큰 단추가 할 일을 고른다 ── */
+.care-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-bottom: 12px;
+  padding: 2px 2px 4px;
+  scrollbar-width: none;
+}
+
+.care-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.care-tile {
+  display: grid;
+  flex: 0 0 auto;
+  justify-items: center;
+  gap: 3px;
+  min-width: 70px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .42);
+  padding: 7px 10px 6px;
+  color: var(--ink-soft);
+  font: inherit;
+  font-family: var(--kr);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color .12s, background-color .12s, color .12s, transform .12s var(--ease-out, ease-out);
+}
+
+.care-tile .care-art {
+  width: 32px;
+  height: 32px;
+}
+
+.care-tile:hover {
+  border-color: var(--ink-soft);
+  background: rgba(255, 255, 255, .7);
+  color: var(--ink);
+}
+
+.care-tile:hover .care-art {
+  transform: translateY(-1px);
+}
+
+.care-tile.on {
+  border-color: var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--green), var(--lift-1);
+}
+
+.care-tile:focus-visible,
+.care-chip:focus-visible,
+.care-last-item:focus-visible,
+.record-drop:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+/* 카드의 돌봄 단추. 물주기(잎 색)와 한눈에 갈리게 종이 색 바탕에 그림을 둔다. */
+.water-btn.care-btn {
+  gap: 6px;
+  border-color: var(--ink);
+  background: var(--toon-cream);
+  color: var(--ink);
+}
+
+.water-btn.care-btn:hover:not(:disabled) {
+  background: #efe6b8;
+}
+
+.water-btn.care-btn.done {
+  border-style: dashed;
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.water-btn .care-art {
+  width: 21px;
+  height: 21px;
+}
+
+/* 단추 셋(큰 단추·사진·정리)이 한 줄에 서도록 큰 단추가 줄어들 수 있게 한다. */
+.pcard-actions {
+  flex-wrap: nowrap;
+}
+
+.pcard-actions .water-btn {
+  min-width: 0;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+
+/* ── 기록 창: 새 기록과 고치기가 같은 창 ── */
+.record-drop {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  min-height: 132px;
+  border: 1px dashed var(--line);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .35);
+  color: var(--ink-soft);
+  font-family: var(--kr);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .12s, background-color .12s, color .12s;
+}
+
+.record-drop:hover {
+  border-color: var(--ink);
+  border-style: solid;
+  background: rgba(255, 255, 255, .6);
+  color: var(--ink);
+}
+
+.record-drop.busy {
+  opacity: .6;
+  cursor: wait;
+}
+
+.record-drop .care-art {
+  width: 54px;
+  height: 54px;
+}
+
+.care-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.care-pick .care-art {
+  width: 19px;
+  height: 19px;
+}
+
+/* 새 기록은 저장 단추까지 한 화면에 보이게 사진을 낮게 둔다. */
+.record-viewer.is-new .photo-viewer-body img {
+  max-height: 32vh;
+}
+
+.care-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .55);
+  padding: 3px 9px 3px 5px;
+  color: var(--ink-soft);
+  font: inherit;
+  font-family: var(--kr);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .12s, background-color .12s, color .12s;
+}
+
+.care-chip:hover {
+  border-color: var(--ink-soft);
+  color: var(--ink);
+}
+
+.care-chip.on {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-strong);
+  font-weight: 700;
+}
+
+.record-edit .textarea {
+  min-height: 58px;
+}
+
+.record-edit .date-hint {
+  font-style: normal;
+  letter-spacing: 0;
+}
+
+/* ── 기록 탭: 맨 위는 제목·추가 단추, 아래는 달마다 묶은 모음 ── */
+.record-head .meta {
+  margin-left: auto;
+}
+
+.record-head .record-new {
+  flex: none;
+}
+
+/* 달이 바뀌는 자리에 끼우는 칸. 카드와 같은 크기로 서서 줄이 끊기지 않는다. */
+.record-month-tile {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  min-height: 128px;
+  border: 1px dashed var(--line);
+  border-radius: 2px;
+  color: var(--ink-soft);
+}
+
+.record-month-tile strong {
+  color: var(--ink);
+  font-family: var(--lat);
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.record-month-tile small {
+  margin-left: 2px;
+  font-family: var(--kr);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* 식물별 칸은 넓은 화면에서는 줄을 바꿔 다 보이고, 폰에서만 옆으로 민다(가로 막대가 지저분했다). */
+@media (min-width: 641px) {
+  .record-filter {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 6px;
+    padding-bottom: 6px;
+  }
+
+  .rf-chip {
+    padding: 4px 11px;
+  }
+}
+
+@media (max-width: 640px) {
+  .record-filter {
+    scrollbar-width: none;
+  }
+
+  .record-filter::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* 카드: 사진 귀퉁이에 돌봄 표시, 사진이 없으면 그림이나 글을 사진 자리에 */
+.photo-thumb {
+  position: relative;
+}
+
+.thumb-care {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(40, 30, 15, .25);
+}
+
+.thumb-care .care-art {
+  width: 22px;
+  height: 22px;
+}
+
+.photo-thumb.care-only {
+  border: 1px solid var(--line-soft);
+  background: rgba(126, 163, 101, .13);
+}
+
+.photo-thumb.care-only .care-art {
+  width: 44%;
+  max-width: 84px;
+  height: auto;
+}
+
+.photo-thumb.text-only {
+  border: 1px solid var(--line-soft);
+  background: rgba(255, 255, 255, .4);
+  padding: 12px;
+}
+
+.photo-thumb.text-only span {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-family: var(--kr);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  text-align: center;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+
+.record-note {
+  -webkit-line-clamp: 2;
+}
+
+.photo-caption-main .meta {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* ── 식물 상세: 마지막으로 한 돌봄 ── */
+.care-last {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+
+.care-last-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .5);
+  padding: 3px 11px 3px 6px;
+  color: var(--ink-soft);
+  font: inherit;
+  font-family: var(--kr);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.care-last-item:hover {
+  border-color: var(--ink-soft);
+  color: var(--ink);
+}
+
+.care-last-item b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ── 달력 팝업: 기록 추가는 머리 줄 끝 단추 ── */
+.day-sec-head .day-add {
+  flex: none;
+  align-self: center;
+}
+
+.day-record-thumb .care-art {
+  width: 26px;
+  height: 26px;
+}
+
+/* ── 저장했다는 한 줄 ── */
+.flash {
+  position: fixed;
+  right: 0;
+  bottom: 22px;
+  left: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+  margin: 0 auto;
+  border-radius: 999px;
+  background: var(--ink);
+  padding: 8px 16px;
+  color: var(--paper);
+  font-family: var(--kr);
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: var(--lift-2);
+  animation: rise .25s var(--ease-out, ease-out) backwards;
+  pointer-events: none;
+}
+
+/* ── 돌봄·기록 마무리: 머리 줄 · 폰 ── */
+.record-head h2 {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 날짜는 이름 옆에 작게. 이름보다 크게 서면 날짜가 제목처럼 읽힌다. */
+.record-card .photo-caption-main .meta {
+  font-size: 13.5px;
+}
+
+.day-sec-head .meta {
+  margin-left: auto;
+}
+
+.journal .care-last {
+  margin-top: -4px;
+}
+
+@media (max-width: 640px) {
+  /* 사진 장수는 제목 아랫줄로 내린다. 한 줄에 다 넣으면 '기록' 두 글자가 세로로 꺾였다. */
+  .record-head {
+    flex-wrap: wrap;
+  }
+
+  .record-head .meta {
+    order: 3;
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .record-head .record-new {
+    margin-left: auto;
+  }
+
+  /* 두 칸짜리 격자에서 달 이름이 반을 차지하면 아깝다. 한 줄 띠로 눕힌다. */
+  .record-month-tile {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: 8px;
+    min-height: 0;
+    border: 0;
+    border-bottom: 1px dashed var(--line);
+    padding: 4px 2px 6px;
+  }
+
+  .record-month-tile strong {
+    font-size: 24px;
+  }
+
+  .record-month-tile small {
+    font-size: 14px;
+  }
+
+  /* 이름과 날짜를 한 줄에. 세로로 쌓으면 카드가 길어진다. */
+  .record-card .photo-caption-main {
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .record-card .photo-caption-main strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* 관리판은 첫 화면(1707×843)에 카드 네 줄이 다 선다. 넓은 화면에서는 돌봄 줄을 눕혀 낮춘다.
+   폰은 어차피 내려 보므로 그림이 위에 선 칸 그대로 둔다. */
+.dash > .care-strip {
+  margin-bottom: -8px;
+}
+
+@media (min-width: 641px) {
+  .care-strip {
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 6px;
+    padding: 0;
+  }
+
+  .care-tile {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 3px 13px 3px 8px;
+    font-size: 13px;
+  }
+
+  .care-tile .care-art {
+    width: 28px;
+    height: 28px;
+  }
+}

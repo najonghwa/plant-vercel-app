@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   Activity,
@@ -32,6 +32,7 @@ import {
 import type { DayMemo, Plant, PlantAdvice, PlantPhoto, SensorReading, WateringLog } from "@/lib/types";
 import { latinNameFor } from "@/lib/latinNames";
 import { PlantArt } from "@/lib/plantArt";
+import { CARE_KINDS, CareArt, careOf, withCare, type CareKind } from "@/lib/care";
 import { noteFor } from "@/lib/plantNotes";
 import { plannedInterval, wateringGaps as intervalGaps, type DailyTemps } from "@/lib/wateringInterval";
 
@@ -112,6 +113,11 @@ function koreanDate(value: string) {
 /** 카드처럼 좁은 칸에서 쓰는 "09 · 01" 꼴. 연도는 툴팁으로만 남긴다. */
 function shortDate(value: string) {
   return value.slice(5, 10).replace("-", " · ");
+}
+
+/** 사진에서 읽은 날짜로 맞췄다는 한 줄. */
+function shotHint(date: string) {
+  return `찍은 날 ${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
 }
 
 /** 조언·노트 글을 줄 단위로 나눈다. 앞에 붙은 "- ", "1." 같은 표시는 화면 목록이 대신한다. */
@@ -521,39 +527,34 @@ export default function Page() {
   // 키웠던 식물 상세의 '지우기'. 한 번 누르면 확인 줄이 뜨고, 거기서 다시 눌러야 지운다.
   const [purgeId, setPurgeId] = useState<string | null>(null);
   const [newPlant, setNewPlant] = useState(blankPlant);
-  // 캘린더 팝업의 기록 폼. 기록 탭 폼과 상태를 나눠 서로의 입력이 지워지지 않게 한다.
-  const [dayDraft, setDayDraft] = useState({ plantId: "", note: "" });
-  const [pendingDayPhoto, setPendingDayPhoto] = useState<{ image: string; thumb: string; name: string } | null>(null);
-  const dayFileRef = useRef<HTMLInputElement>(null);
-  // 촬영일은 캘린더의 selectedDate와 분리해야 한다. 같이 쓰면 사진 촬영일을 바꾼 뒤
-  // 캘린더에서 남기는 급수 기록까지 그 날짜로 저장된다.
-  const [photoDraft, setPhotoDraft] = useState({ plantId: "", note: "", capturedAt: "" });
-  const [pendingPhoto, setPendingPhoto] = useState<{ image: string; thumb: string; name: string } | null>(null);
-  // 기록 하나를 열어 크게 보고 고치는 창. 예전의 사진 크게보기를 대신한다.
+  // 관리판 돌봄 줄에서 고른 일. null이면 물주기. 카드의 큰 단추가 이 일을 한다.
+  const [careMode, setCareMode] = useState<CareKind | null>(null);
+  // 기록 창 하나로 새 기록도 남기고 지난 기록도 고친다(photo가 null이면 새 기록).
+  // 예전엔 기록 탭·달력 팝업·열람 창에 입력칸이 세 벌 있었다.
   const [recordView, setRecordView] = useState<{
-    photo: PlantPhoto;
+    photo: PlantPhoto | null;
     imageUrl: string | null;
     status: "loading" | "ready" | "error" | "none";
     draft: { plantId: string; note: string; capturedAt: string };
     pending: { image: string; thumb: string; name: string } | null;
     removeImage: boolean;
     error: string;
+    /** 새 기록의 날짜를 아직 손대지 않았는지. 그렇다면 사진을 고를 때 찍은 날로 맞춘다. */
+    dateAuto: boolean;
+    dateHint: string;
   } | null>(null);
-  const photoInputRef = useRef<HTMLInputElement>(null);
   const recordFileRef = useRef<HTMLInputElement>(null);
-  const recordFormRef = useRef<HTMLFormElement>(null);
+  // 관리판 카드의 사진 단추. 파일 입력 하나를 숨겨 두고 같이 쓴다(누른 자리에서 바로 카메라가 뜬다).
+  const quickFileRef = useRef<HTMLInputElement>(null);
+  const quickTarget = useRef<{ plantId: string; date: string; note: string } | null>(null);
+  // 저장했다는 한 줄. 잠깐 떴다 사라진다.
+  const [flash, setFlash] = useState("");
   // 기록 탭 모아보기: "" 전체, "none" 공통(식물에 안 묶은 기록), 그 외 식물 id
   const [recordFilter, setRecordFilter] = useState("");
   const [filteredRecords, setFilteredRecords] = useState<PlantPhoto[]>([]);
   const [filteredKey, setFilteredKey] = useState<string | null>(null);
   const [recordCounts, setRecordCounts] = useState<Record<string, number>>({});
   const [recordStats, setRecordStats] = useState<RecordStats | null>(null);
-  // 사진에서 읽어 넣은 날짜. 사용자가 손대지 않았으면 다른 사진을 고를 때 다시 바꿔도 된다.
-  const exifDate = useRef("");
-  const [photoDateHint, setPhotoDateHint] = useState("");
-  const [recordSavedAt, setRecordSavedAt] = useState(0);
-  // 탭을 바꿀 때 어디로 스크롤할지. 기본은 맨 위.
-  const pendingScroll = useRef<"top" | "record-form">("top");
   const dateInputRef = useRef<HTMLInputElement>(null);
   const [selectedDate, setSelectedDate] = useState(today);
   const [calendarMonth, setCalendarMonth] = useState(today.slice(0, 7));
@@ -676,39 +677,18 @@ export default function Page() {
   // 사진 목록은 썸네일이라도 무거우므로 사진 탭을 처음 열 때만 가져온다.
   useEffect(() => {
     // 캘린더 팝업도 그날의 기록을 보여주므로 여기서도 필요하다.
-    if ((activeTab !== "photos" && activeTab !== "calendar") || photosLoaded) return;
+    // 관리판에서 돌봄을 고르면 '이미 남겼는지'를 보여야 하므로 그때도 받는다.
+    if ((activeTab !== "photos" && activeTab !== "calendar" && !careMode) || photosLoaded) return;
     reloadPhotos();
-  }, [activeTab, photosLoaded]);
+  }, [activeTab, photosLoaded, careMode]);
 
-  // 촬영일 기본값은 오늘. 사용자가 직접 고른 날짜는 유지하되, 우리가 자동으로 넣은
-  // 값이라면 날짜가 바뀔 때 따라가야 한다. 안 그러면 자정을 넘긴 뒤 올린 사진이
-  // 어제 날짜로 저장된다.
-  const autoCapturedAt = useRef("");
+  // 탭을 바꾸면 이전 화면의 스크롤 위치가 그대로 남는다. 바꿀 때마다 맨 위로.
   useEffect(() => {
-    if (activeTab !== "photos") return;
-    setPhotoDraft((prev) => {
-      if (prev.capturedAt && prev.capturedAt !== autoCapturedAt.current) return prev;
-      autoCapturedAt.current = today;
-      return { ...prev, capturedAt: today };
-    });
-  }, [activeTab, today]);
-
-  // 탭을 바꾸면 이전 화면의 스크롤 위치가 그대로 남아, 식물 정보 아래쪽에서 '추가'를 누르면
-  // 기록 탭도 아래쪽(모아보기)부터 열렸다. 바꿀 때마다 맨 위로, 기록 남기기로 왔으면 입력칸으로.
-  useEffect(() => {
-    const target = pendingScroll.current;
-    pendingScroll.current = "top";
-    const form = recordFormRef.current;
-    if (target === "record-form" && form) {
-      const panel = (form.closest(".panel") as HTMLElement | null) ?? form;
-      const bar = document.querySelector(".topbar") as HTMLElement | null;
-      const stuck = bar && getComputedStyle(bar).position !== "static" ? bar.getBoundingClientRect().height : 0;
-      window.scrollTo({ top: Math.max(0, panel.getBoundingClientRect().top + window.scrollY - stuck - 12) });
-    } else {
-      window.scrollTo({ top: 0 });
-      // 메뉴로 기록 탭에 들어오면 모아보기는 전체부터. 식물 정보에서 넘어온 경우만 그 식물로 둔다.
-      if (activeTab === "photos") setRecordFilter("");
-    }
+    window.scrollTo({ top: 0 });
+    // 기록 탭 모아보기는 전체부터.
+    if (activeTab === "photos") setRecordFilter("");
+    // 돌봄은 관리판을 떠나면 물주기로 되돌린다. 남겨 두면 다음에 물을 준다는 게 분갈이로 남는다.
+    if (activeTab !== "dashboard") setCareMode(null);
   }, [activeTab]);
 
   // 모아보기에서 식물을 고르면 그 식물 기록만 따로 받는다. 전체 목록은 최신 120건에서 잘린다.
@@ -726,12 +706,12 @@ export default function Page() {
     });
   }, [activeTab, recordFilter]);
 
-  // "저장했습니다"는 잠깐만 띄운다.
+  // 저장했다는 한 줄은 잠깐만 띄운다.
   useEffect(() => {
-    if (!recordSavedAt) return;
-    const timer = window.setTimeout(() => setRecordSavedAt(0), 3500);
+    if (!flash) return;
+    const timer = window.setTimeout(() => setFlash(""), 2400);
     return () => window.clearTimeout(timer);
-  }, [recordSavedAt]);
+  }, [flash]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 60000);
@@ -954,7 +934,7 @@ export default function Page() {
       // 사진은 DB에서 함께 지워지므로 화면에서도 같이 치운다.
       // 남겨두면 열 때마다 404가 나는 유령 카드가 된다.
       setPhotos((prev) => prev.filter((item) => item.plant_id !== plant.id));
-      setRecordView((prev) => (prev?.photo.plant_id === plant.id ? null : prev));
+      setRecordView((prev) => (prev?.photo?.plant_id === plant.id ? null : prev));
     });
   }
 
@@ -975,70 +955,57 @@ export default function Page() {
     input.click();
   }
 
-  async function onDayFileChange(file: File | null) {
-    setPendingDayPhoto(null);
-    if (!file) return;
-
-    await run("day-prepare", async () => {
-      try {
-        const prepared = await preparePhoto(file);
-        setPendingDayPhoto({ ...prepared, name: file.name });
-      } finally {
-        if (dayFileRef.current) dayFileRef.current.value = "";
-      }
-    });
-  }
-
   /**
-   * 캘린더 팝업에서 남기는 기록. 기록 탭과 같은 곳(plant_photos)에 저장한다.
-   * 예전에는 여기서만 day_memos로 따로 새 메모가 생겨, 같은 날 기록이 두 군데로 갈렸다.
+   * 관리판 카드의 돌봄 단추. 고른 날짜에 '분갈이' 같은 한 낱말 기록을 바로 남긴다.
+   * 기록 탭과 같은 곳(plant_photos)에 들어가므로 나중에 열어 사진·메모를 붙일 수 있다.
    */
-  async function submitDayRecord(event: FormEvent) {
-    event.preventDefault();
-
-    const note = dayDraft.note.trim();
-    if (!note && !pendingDayPhoto) {
-      window.alert("메모를 쓰거나 사진을 넣어주세요.");
-      return;
-    }
-
-    const plantId = dayDraft.plantId || null;
-    await run("day-record", async () => {
+  async function quickCare(plant: Plant, kind: CareKind, date: string) {
+    await run(`care:${plant.id}`, async () => {
       const data = await fetchJson<{ photo: PlantPhoto }>("/api/plant-photos", {
         method: "POST",
-        body: JSON.stringify({
-          plant_id: plantId,
-          image_url: pendingDayPhoto?.image ?? null,
-          thumb_url: pendingDayPhoto?.thumb ?? null,
-          note,
-          captured_at: selectedDate,
-        }),
+        body: JSON.stringify({ plant_id: plant.id, note: kind, captured_at: date }),
       });
-
-      const insert = (prev: PlantPhoto[]) =>
-        prev.some((item) => item.id === data.photo.id) ? prev : sortEntries([data.photo, ...prev]);
-
-      setPhotos(insert);
-      setEntriesPlantId((current) => {
-        if (data.photo.plant_id && data.photo.plant_id === current) setEntries(insert);
-        return current;
-      });
-
-      setDayDraft({ plantId: dayDraft.plantId, note: "" });
-      setPendingDayPhoto(null);
-      if (dayFileRef.current) dayFileRef.current.value = "";
+      upsertRecord(data.photo);
+      bumpRecordCount(recordKeyOf(data.photo.plant_id), 1);
     });
   }
 
-  /**
-   * 식물 정보의 '추가'. 이 식물을 골라 둔 채 기록 탭의 입력칸으로 바로 간다.
-   * 모아보기도 이 식물 것만 보이게 해, 방금 남긴 기록이 바로 아래에 보인다.
-   */
-  function openRecordFor(plantId: string) {
-    setPhotoDraft((prev) => ({ ...prev, plantId }));
-    setRecordFilter(plantId);
-    pendingScroll.current = "record-form";
-    setActiveTab("photos");
+  /** 방금 누른 돌봄 단추를 무른다. 낱말만 있는 기록일 때만 여기로 온다(묻지 않고 지운다). */
+  async function cancelCare(photo: PlantPhoto) {
+    await run(`care:${photo.plant_id}`, async () => {
+      await fetchJson<{ deleted: { id: string } }>(`/api/plant-photos/${photo.id}`, { method: "DELETE" });
+      removeRecord(photo.id);
+      bumpRecordCount(recordKeyOf(photo.plant_id), -1);
+    });
+  }
+
+  /** 관리판 카드의 사진 단추. 숨겨 둔 파일 입력을 그 자리에서 연다(폰에서는 카메라·앨범 고르기). */
+  function pickQuickPhoto(plant: Plant) {
+    quickTarget.current = { plantId: plant.id, date: waterDate, note: careMode ?? "" };
+    quickFileRef.current?.click();
+  }
+
+  /** 고른 사진을 줄여 기록 창에 얹어 연다. 지난 사진이면 날짜를 찍은 날로 맞춘다. */
+  async function onQuickFile(file: File | null) {
+    const target = quickTarget.current;
+    quickTarget.current = null;
+    if (!file || !target) return;
+    await run("record-prepare", async () => {
+      try {
+        const prepared = await preparePhoto(file);
+        const shot = await readPhotoDate(file).catch(() => null);
+        const fromPhoto = Boolean(shot && shot <= today && shot !== target.date);
+        openNewRecord({
+          plantId: target.plantId,
+          capturedAt: fromPhoto ? (shot as string) : target.date,
+          note: target.note,
+          pending: { ...prepared, name: file.name },
+          dateHint: fromPhoto ? shotHint(shot as string) : "",
+        });
+      } finally {
+        if (quickFileRef.current) quickFileRef.current.value = "";
+      }
+    });
   }
 
   /** 대시보드에서 식물을 고르면 그 식물의 분석·기록 화면으로 넘어간다. */
@@ -1169,7 +1136,7 @@ export default function Page() {
     setPhotos((prev) => prev.filter((item) => item.id !== id));
     setEntries((prev) => prev.filter((item) => item.id !== id));
     setFilteredRecords((prev) => prev.filter((item) => item.id !== id));
-    setRecordView((prev) => (prev?.photo.id === id ? null : prev));
+    setRecordView((prev) => (prev?.photo?.id === id ? null : prev));
   }
 
   function bumpRecordCount(key: string, delta: number) {
@@ -1199,22 +1166,46 @@ export default function Page() {
       pending: null,
       removeImage: false,
       error: "",
+      dateAuto: false,
+      dateHint: "",
     });
     if (photo.has_image) loadRecordImage(photo);
   }
 
+  /** 새 기록을 같은 창으로 연다. 어디서 눌렀는지에 따라 식물·날짜·사진이 미리 들어온다. */
+  function openNewRecord(init: {
+    plantId?: string;
+    capturedAt?: string;
+    note?: string;
+    pending?: { image: string; thumb: string; name: string } | null;
+    dateHint?: string;
+  }) {
+    setRecordView({
+      photo: null,
+      imageUrl: null,
+      status: "none",
+      draft: { plantId: init.plantId ?? "", note: init.note ?? "", capturedAt: init.capturedAt ?? today },
+      pending: init.pending ?? null,
+      removeImage: false,
+      error: "",
+      // 사진을 이미 얹어 들어왔으면 날짜도 그때 정해졌다.
+      dateAuto: !init.pending,
+      dateHint: init.dateHint ?? "",
+    });
+  }
+
   async function loadRecordImage(photo: PlantPhoto) {
-    setRecordView((prev) => (prev?.photo.id === photo.id ? { ...prev, status: "loading" } : prev));
+    setRecordView((prev) => (prev?.photo?.id === photo.id ? { ...prev, status: "loading" } : prev));
     await run(`photo-open:${photo.id}`, async () => {
       try {
         const data = await fetchJson<{ image_url: string }>(`/api/plant-photos/${photo.id}`);
         // 여는 도중 다른 기록으로 넘어갔으면 늦게 온 응답으로 덮어쓰지 않는다.
         setRecordView((prev) =>
-          prev?.photo.id === photo.id ? { ...prev, imageUrl: data.image_url, status: "ready" } : prev,
+          prev?.photo?.id === photo.id ? { ...prev, imageUrl: data.image_url, status: "ready" } : prev,
         );
       } catch (error) {
         // 실패를 알리지 않으면 "불러오는 중"에서 영원히 멈춘 것처럼 보인다.
-        setRecordView((prev) => (prev?.photo.id === photo.id ? { ...prev, status: "error" } : prev));
+        setRecordView((prev) => (prev?.photo?.id === photo.id ? { ...prev, status: "error" } : prev));
         // 이미 지워진 기록이면 목록에서도 치운다.
         if (error instanceof Error && /찾을 수 없습니다/.test(error.message)) removeRecord(photo.id);
       }
@@ -1226,9 +1217,16 @@ export default function Page() {
     await run("record-prepare", async () => {
       try {
         const prepared = await preparePhoto(file);
-        setRecordView((prev) =>
-          prev ? { ...prev, pending: { ...prepared, name: file.name }, removeImage: false, error: "" } : prev,
-        );
+        // 새 기록이고 날짜를 손대지 않았으면, 지난 사진은 찍은 날로 맞춘다.
+        const shot = await readPhotoDate(file).catch(() => null);
+        setRecordView((prev) => {
+          if (!prev) return prev;
+          const next = { ...prev, pending: { ...prepared, name: file.name }, removeImage: false, error: "" };
+          if (!prev.photo && prev.dateAuto && shot && shot <= today && shot !== prev.draft.capturedAt) {
+            return { ...next, draft: { ...prev.draft, capturedAt: shot }, dateHint: shotHint(shot) };
+          }
+          return next;
+        });
       } finally {
         if (recordFileRef.current) recordFileRef.current.value = "";
       }
@@ -1237,6 +1235,8 @@ export default function Page() {
 
   function recordDirty(view: NonNullable<typeof recordView>) {
     const { photo, draft } = view;
+    // 새 기록은 사진이나 메모 가운데 하나만 있으면 남길 수 있다.
+    if (!photo) return view.pending !== null || draft.note.trim() !== "";
     return (
       view.pending !== null ||
       view.removeImage ||
@@ -1252,13 +1252,44 @@ export default function Page() {
     if (!view || !recordDirty(view)) return;
     const { photo, draft } = view;
     const note = draft.note.trim();
-    const willHaveImage = view.pending ? true : view.removeImage ? false : photo.has_image;
+    const willHaveImage = view.pending ? true : view.removeImage ? false : Boolean(photo?.has_image);
     const fail = (message: string) =>
-      setRecordView((prev) => (prev?.photo.id === photo.id ? { ...prev, error: message } : prev));
+      setRecordView((prev) => (prev && prev.photo?.id === photo?.id ? { ...prev, error: message } : prev));
 
     if (!willHaveImage && !note) return fail("메모를 쓰거나 사진을 넣어주세요.");
     if (!draft.capturedAt) return fail("날짜를 골라주세요.");
     if (draft.capturedAt > today) return fail("날짜는 오늘까지만");
+
+    if (!photo) {
+      await run("record-save:new", async () => {
+        try {
+          const data = await fetchJson<{ photo: PlantPhoto }>("/api/plant-photos", {
+            method: "POST",
+            body: JSON.stringify({
+              plant_id: draft.plantId || null,
+              image_url: view.pending?.image ?? null,
+              thumb_url: view.pending?.thumb ?? null,
+              note,
+              captured_at: draft.capturedAt,
+            }),
+          });
+          // 같은 기준으로 정렬해 넣는다. 무조건 앞에 붙이면 과거 날짜 사진이 가장 최신처럼 보인다.
+          upsertRecord(data.photo);
+          bumpRecordCount(recordKeyOf(data.photo.plant_id), 1);
+          if (data.photo.has_image) setRecordStats((prev) => (prev ? { ...prev, photos: prev.photos + 1 } : prev));
+          // 모아보기가 다른 식물을 보고 있으면 방금 남긴 기록이 안 보인다. 그 식물로 맞춘다.
+          if (recordFilter && recordFilter !== recordKeyOf(data.photo.plant_id)) {
+            setRecordFilter(recordKeyOf(data.photo.plant_id));
+          }
+          setRecordView(null);
+          setFlash(`${data.photo.plant_name ?? "공통"} 기록 저장`);
+        } catch (error) {
+          fail(error instanceof Error ? error.message : "저장하지 못했습니다.");
+          throw error;
+        }
+      });
+      return;
+    }
 
     // 바뀐 칸만 보낸다.
     const body: Record<string, unknown> = {};
@@ -1295,87 +1326,6 @@ export default function Page() {
       }
     });
   }
-
-  async function onPhotoFileChange(file: File | null) {
-    // 먼저 비운다. 새로 고른 사진의 변환이 실패했을 때 이전 사진이 남아 있으면,
-    // 사용자는 새 사진을 올렸다고 생각하는데 엉뚱한 사진이 저장된다.
-    setPendingPhoto(null);
-    if (!file) return;
-
-    await run("photo-prepare", async () => {
-      try {
-        const prepared = await preparePhoto(file);
-        setPendingPhoto({ ...prepared, name: file.name });
-
-        // 지난 사진이면 날짜를 찍은 날로 맞춘다. 사용자가 날짜를 직접 고쳤으면 건드리지 않는다.
-        const shot = await readPhotoDate(file).catch(() => null);
-        const current = photoDraft.capturedAt;
-        const untouched = !current || current === autoCapturedAt.current || current === exifDate.current;
-        if (shot && shot <= today && untouched) {
-          exifDate.current = shot;
-          setPhotoDraft((prev) => ({ ...prev, capturedAt: shot }));
-          setPhotoDateHint(shot === today ? "" : `찍은 날 ${Number(shot.slice(5, 7))}월 ${Number(shot.slice(8, 10))}일로 맞춤`);
-        }
-      } finally {
-        // 실패했을 때 input에 같은 파일이 남아 있으면 다시 골라도 change가 안 뜬다.
-        if (photoInputRef.current) photoInputRef.current.value = "";
-      }
-    });
-  }
-
-  async function submitPhoto(event: FormEvent) {
-    event.preventDefault();
-
-    const note = photoDraft.note.trim();
-    if (!pendingPhoto && !note) {
-      window.alert("메모를 쓰거나 사진을 넣어주세요.");
-      return;
-    }
-
-    const capturedAt = photoDraft.capturedAt || today;
-    if (capturedAt > today) {
-      window.alert("날짜는 오늘까지만");
-      return;
-    }
-
-    await run("photo-upload", async () => {
-      const data = await fetchJson<{ photo: PlantPhoto }>("/api/plant-photos", {
-        method: "POST",
-        body: JSON.stringify({
-          plant_id: photoDraft.plantId || null,
-          image_url: pendingPhoto?.image ?? null,
-          thumb_url: pendingPhoto?.thumb ?? null,
-          note,
-          captured_at: capturedAt,
-        }),
-      });
-
-      // 같은 기준으로 정렬해 넣는다. 무조건 앞에 붙이면 과거 날짜 사진이 가장 최신처럼 보인다.
-      upsertRecord(data.photo);
-      bumpRecordCount(recordKeyOf(data.photo.plant_id), 1);
-      if (data.photo.has_image) setRecordStats((prev) => (prev ? { ...prev, photos: prev.photos + 1 } : prev));
-      // 모아보기가 다른 식물을 보고 있으면 방금 남긴 기록이 안 보인다. 그 식물로 맞춘다.
-      if (recordFilter && recordFilter !== recordKeyOf(data.photo.plant_id)) {
-        setRecordFilter(recordKeyOf(data.photo.plant_id));
-      }
-      setRecordSavedAt(Date.now());
-      // 다음 기록은 다시 오늘 날짜부터.
-      if (exifDate.current && photoDraft.capturedAt === exifDate.current) {
-        autoCapturedAt.current = today;
-        setPhotoDraft((prev) => ({ ...prev, capturedAt: today }));
-      }
-      exifDate.current = "";
-      setPhotoDateHint("");
-
-      setPendingPhoto(null);
-      setPhotoDraft((prev) => ({ ...prev, note: "" }));
-      setPhotosError("");
-      setPhotosLoaded(true);
-      if (photoInputRef.current) photoInputRef.current.value = "";
-    });
-  }
-
-
 
   async function deleteDayMemo(memo: DayMemo) {
     const ok = window.confirm("이 메모를 삭제할까요?");
@@ -1620,6 +1570,70 @@ export default function Page() {
   }, [recordCounts, allModel, recordFilter]);
   const maxGap = Math.max(1, ...analysisGaps.map((item) => item.gap));
 
+  // 기록 탭은 달마다 묶어 보인다. 목록이 이미 최신순이라 앞에서부터 끊으면 된다.
+  const recordMonths: Array<{ month: string; items: PlantPhoto[] }> = [];
+  for (const photo of shownRecords) {
+    const month = photo.captured_at.slice(0, 7);
+    const last = recordMonths[recordMonths.length - 1];
+    if (last && last.month === month) last.items.push(photo);
+    else recordMonths.push({ month, items: [photo] });
+  }
+
+  // 식물 상세의 '마지막 분갈이' 같은 줄. 기록이 최신순이라 처음 걸리는 것이 마지막에 한 것이다.
+  const careLast = CARE_KINDS.flatMap((kind) => {
+    const last = ownedEntries.find((entry) => careOf(entry.note) === kind);
+    return last ? [{ kind, last }] : [];
+  });
+
+  /**
+   * 기록 한 장. 기록 탭(식물 이름이 제목)과 식물 상세(날짜가 제목)가 같은 모양을 쓴다.
+   * 사진이 없으면 돌봄 그림을, 그것도 아니면 메모 글을 사진 자리에 크게 둔다.
+   */
+  const recordCard = (photo: PlantPhoto, index: number, withName: boolean) => {
+    const kind = careOf(photo.note);
+    const hasImage = photo.has_image && Boolean(photo.thumb_url);
+    const who = photo.plant_name ?? "공통";
+    return (
+      <figure className="photo-card record-card" key={photo.id} style={{ "--i": index } as React.CSSProperties}>
+        <button type="button" className="record-open" title="크게 보기 · 고치기" onClick={() => openRecord(photo)}>
+          {hasImage ? (
+            <span className="photo-thumb">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={photo.thumb_url as string}
+                alt={`${who} ${photo.captured_at}`}
+                loading="lazy"
+                onError={(event) => {
+                  // 깨진 이미지는 alt 글자가 칸을 넘어 줄을 흐트러뜨린다.
+                  event.currentTarget.style.display = "none";
+                }}
+              />
+              {kind && <span className="thumb-care"><CareArt kind={kind} /></span>}
+            </span>
+          ) : kind ? (
+            <span className="photo-thumb note-only care-only"><CareArt kind={kind} /></span>
+          ) : (
+            <span className="photo-thumb note-only text-only"><span>{photo.note}</span></span>
+          )}
+          <span className="record-caption">
+            <span className="photo-caption-main">
+              {withName ? (
+                <strong className={photo.plant_id ? "" : "muted-name"}>{who}</strong>
+              ) : (
+                <strong>{shortDate(photo.captured_at)}</strong>
+              )}
+              <span className="meta" title={photo.captured_at}>
+                {withName ? shortDate(photo.captured_at) : photo.captured_at.slice(0, 4)}
+              </span>
+            </span>
+            {/* 메모 글을 사진 자리에 이미 크게 쓴 카드는 아래에 또 쓰지 않는다. */}
+            {photo.note && (hasImage || kind) && <span className="record-note">{photo.note}</span>}
+          </span>
+        </button>
+      </figure>
+    );
+  };
+
   return (
     <main className="shell">
       <header className="topbar">
@@ -1783,9 +1797,33 @@ export default function Page() {
               ) : filtered.length === 0 ? (
                 <div className="empty">식물 없음 · ‘새 식물’에서 추가</div>
               ) : (
+                <>
+                {/* 카드의 큰 단추가 할 일을 고른다. 기본은 물주기. */}
+                <div className="care-strip" role="group" aria-label="카드 단추가 할 일">
+                  {([null, ...CARE_KINDS] as Array<CareKind | null>).map((item) => (
+                    <button
+                      key={item ?? "물주기"}
+                      type="button"
+                      className={`care-tile${careMode === item ? " on" : ""}`}
+                      aria-pressed={careMode === item}
+                      onClick={() => setCareMode(item)}
+                    >
+                      <CareArt kind={item ?? "물주기"} />
+                      <span>{item ?? "물주기"}</span>
+                    </button>
+                  ))}
+                </div>
                 <div className="plant-grid">
                   {filtered.map((plant, index) => {
                     const status = statusFor(plant.dday);
+                    // 고른 돌봄을 이 날짜에 이미 남겼는지. 낱말만 있는 기록이면 눌러서 바로 무를 수 있다.
+                    const careDone = careMode
+                      ? photos.find(
+                          (photo) =>
+                            photo.plant_id === plant.id && photo.captured_at === waterDate && careOf(photo.note) === careMode,
+                        ) ?? null
+                      : null;
+                    const careBare = Boolean(careDone && !careDone.has_image && careDone.note.trim() === careMode);
                     const wateredOnDate = plant.logs.some((log) => log.watered_at.slice(0, 10) === waterDate);
                     const dateLabel = waterDate === today ? "" : ` ${waterDate.slice(5).replace("-", "/")}`;
                     return (
@@ -1858,7 +1896,25 @@ export default function Page() {
                           </div>
                         ) : (
                         <div className="pcard-actions">
-                          {wateredOnDate ? (
+                          {careMode ? (
+                            careDone ? (
+                              <button
+                                className="btn water-btn care-btn done"
+                                disabled={isBusy(`care:${plant.id}`)}
+                                onClick={() => (careBare ? cancelCare(careDone) : openRecord(careDone))}
+                              >
+                                <CheckCircle size={15} />{dateLabel} {careMode} · {careBare ? "취소" : "보기"}
+                              </button>
+                            ) : (
+                              <button
+                                className="btn water-btn care-btn"
+                                disabled={isBusy(`care:${plant.id}`)}
+                                onClick={() => quickCare(plant, careMode, waterDate)}
+                              >
+                                <CareArt kind={careMode} />{dateLabel} {careMode}
+                              </button>
+                            )
+                          ) : wateredOnDate ? (
                             <button
                               className="btn water-btn done"
                               disabled={isBusy(`water:${plant.id}`)}
@@ -1877,6 +1933,14 @@ export default function Page() {
                           )}
                           <button
                             className="icon-btn sm"
+                            title="사진 기록"
+                            disabled={isBusy("record-prepare")}
+                            onClick={() => pickQuickPhoto(plant)}
+                          >
+                            <Camera size={14} />
+                          </button>
+                          <button
+                            className="icon-btn sm"
                             title="정리 — 관리판에서 빼고 기록은 남김"
                             onClick={() => setRetireDraft({ id: plant.id, note: "죽음" })}
                           >
@@ -1888,6 +1952,7 @@ export default function Page() {
                     );
                   })}
                 </div>
+                </>
               )}
             </section>
           )}
@@ -2309,6 +2374,24 @@ export default function Page() {
                       <span className="meta">{ownedEntries.length}건</span>
                     </div>
 
+                    {careLast.length > 0 && (
+                      <div className="care-last">
+                        {careLast.map(({ kind, last }) => (
+                          <button
+                            type="button"
+                            key={kind}
+                            className="care-last-item"
+                            title={`마지막 ${kind} ${last.captured_at}`}
+                            onClick={() => openRecord(last)}
+                          >
+                            <CareArt kind={kind} />
+                            {kind}
+                            <b>{shortDate(last.captured_at)}</b>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
                     {isBusy(`entries:${selectedPlant.id}`) ? (
                       <div className="empty compact-empty">불러오는 중</div>
                     ) : (
@@ -2316,48 +2399,13 @@ export default function Page() {
                         <button
                           type="button"
                           className="record-add"
-                          onClick={() => openRecordFor(selectedPlant.id)}
+                          onClick={() => openNewRecord({ plantId: selectedPlant.id })}
                           title="기록 추가"
                         >
                           <Plus size={18} />
                           <span>추가</span>
                         </button>
-                        {ownedEntries.map((entry, index) => (
-                          <figure className="photo-card record-card" key={entry.id} style={{ "--i": index } as React.CSSProperties}>
-                            <button
-                              type="button"
-                              className="record-open"
-                              title="눌러서 크게 보기 · 고치기"
-                              onClick={() => openRecord(entry)}
-                            >
-                              {entry.thumb_url && entry.has_image ? (
-                                <span className="photo-thumb">
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img
-                                    src={entry.thumb_url}
-                                    alt={`${selectedPlant.name} ${entry.captured_at}`}
-                                    loading="lazy"
-                                    onError={(event) => {
-                                      // 깨진 이미지는 alt 글자가 칸을 넘어 줄을 흐트러뜨린다.
-                                      event.currentTarget.style.display = "none";
-                                    }}
-                                  />
-                                </span>
-                              ) : (
-                                <span className="photo-thumb note-only">
-                                  <StickyNote size={20} />
-                                </span>
-                              )}
-                              <span className="record-caption">
-                                <span className="photo-caption-main">
-                                  <strong>{entry.captured_at}</strong>
-                                  <span className="meta">Fig.</span>
-                                </span>
-                                {entry.note && <span className="record-note">{entry.note}</span>}
-                              </span>
-                            </button>
-                          </figure>
-                        ))}
+                        {ownedEntries.map((entry, index) => recordCard(entry, index, false))}
                       </div>
                     )}
                   </div>
@@ -2481,6 +2529,9 @@ export default function Page() {
                     <div className="day-sec-head">
                       <span className="day-sec-title"><StickyNote size={14} /> 기록</span>
                       <span className="meta">{selectedDatePhotos.length + selectedDateMemos.length}건</span>
+                      <button type="button" className="btn sm day-add" onClick={() => openNewRecord({ capturedAt: selectedDate })}>
+                        <Plus size={14} /> 추가
+                      </button>
                     </div>
 
                     {selectedDatePhotos.length + selectedDateMemos.length > 0 && (
@@ -2499,7 +2550,9 @@ export default function Page() {
                                   <img src={photo.thumb_url} alt={photo.plant_name ?? "기록 사진"} loading="lazy" />
                                 </span>
                               ) : (
-                                <span className="day-record-thumb note-only"><StickyNote size={14} /></span>
+                                <span className="day-record-thumb note-only">
+                                  {careOf(photo.note) ? <CareArt kind={careOf(photo.note) as CareKind} /> : <StickyNote size={14} />}
+                                </span>
                               )}
                               <span className="day-record-body">
                                 <strong>{photo.plant_name ?? "공통"}</strong>
@@ -2532,72 +2585,6 @@ export default function Page() {
                       </div>
                     )}
 
-                    <form className="day-form" onSubmit={submitDayRecord}>
-                      <div className="day-form-top">
-                        <label className="field">
-                          <span className="meta">식물</span>
-                          <select
-                            className="select"
-                            value={dayDraft.plantId}
-                            onChange={(event) => setDayDraft({ ...dayDraft, plantId: event.target.value })}
-                          >
-                            <option value="">공통</option>
-                            {plantChoices(dayDraft.plantId).map((plant) => (
-                              <option key={plant.id} value={plant.id}>{plant.name}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="field">
-                          <span className="meta">사진</span>
-                          <input
-                            ref={dayFileRef}
-                            className="input file-input"
-                            type="file"
-                            accept="image/*"
-                            disabled={isBusy("day-prepare") || isBusy("day-record")}
-                            onChange={(event) => onDayFileChange(event.target.files?.[0] ?? null)}
-                          />
-                        </label>
-                      </div>
-
-                      {isBusy("day-prepare") && <div className="photo-preview-note">사진을 줄이는 중…</div>}
-
-                      {pendingDayPhoto && (
-                        <div className="photo-preview">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={pendingDayPhoto.thumb} alt="선택한 사진 미리보기" />
-                          <div className="photo-preview-body">
-                            <strong>{pendingDayPhoto.name}</strong>
-                            <button
-                              type="button"
-                              className="btn sm"
-                              onClick={() => {
-                                setPendingDayPhoto(null);
-                                if (dayFileRef.current) dayFileRef.current.value = "";
-                              }}
-                            >
-                              <X size={14} /> 사진 빼기
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      <textarea
-                        className="input textarea"
-                        placeholder="이 날 있었던 일 …"
-                        maxLength={500}
-                        value={dayDraft.note}
-                        onChange={(event) => setDayDraft({ ...dayDraft, note: event.target.value })}
-                      />
-
-                      <button
-                        className="btn primary"
-                        type="submit"
-                        disabled={isBusy("day-record") || isBusy("day-prepare")}
-                      >
-                        <Plus size={16} /> {isBusy("day-record") ? "저장 중…" : "기록 저장"}
-                      </button>
-                    </form>
                   </section>
                 </div>
               </div>
@@ -2605,122 +2592,10 @@ export default function Page() {
           )}
 
           {activeTab === "photos" && (
-            <section className="tab-page photo-layout">
+            <section className="tab-page">
               <div className="panel">
-                <div className="panel-title">
-                  <h2><Plus size={18} /> 기록 남기기</h2>
-                  <span className="meta">사진 · 메모</span>
-                </div>
-
-                <form ref={recordFormRef} className="form-grid photo-form" onSubmit={submitPhoto}>
-                  <label className="field">
-                    <span className="meta">식물</span>
-                    <select
-                      className="select"
-                      value={photoDraft.plantId}
-                      onChange={(event) => setPhotoDraft({ ...photoDraft, plantId: event.target.value })}
-                    >
-                      <option value="">공통</option>
-                      {plantChoices(photoDraft.plantId).map((plant) => (
-                        <option key={plant.id} value={plant.id}>{plant.name}</option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="field">
-                    <span className="meta">날짜</span>
-                    <input
-                      className="input"
-                      type="date"
-                      max={today}
-                      value={photoDraft.capturedAt || today}
-                      onChange={(event) => {
-                        setPhotoDraft({ ...photoDraft, capturedAt: event.target.value || today });
-                        exifDate.current = "";
-                        setPhotoDateHint("");
-                      }}
-                    />
-                    {photoDateHint && <span className="hint date-hint">{photoDateHint}</span>}
-                  </label>
-
-                  <div className="field photo-picker">
-                    <span className="meta">사진</span>
-                    <label className={`photo-pick ${isBusy("photo-prepare") || isBusy("photo-upload") ? "busy" : ""}`}>
-                      <input
-                        ref={photoInputRef}
-                        className="photo-pick-input"
-                        type="file"
-                        accept="image/*"
-                        disabled={isBusy("photo-prepare") || isBusy("photo-upload")}
-                        onChange={(event) => onPhotoFileChange(event.target.files?.[0] ?? null)}
-                      />
-                      <Camera size={17} />
-                      <span>{pendingPhoto ? "다른 사진 고르기" : "사진 찍기 · 고르기"}</span>
-                    </label>
-                    <span className="hint">한 장 200KB 안팎으로 줄여 저장 · 메모만도 가능</span>
-                  </div>
-
-                  <label className="field photo-picker">
-                    <span className="meta">메모</span>
-                    <textarea
-                      className="input textarea"
-                      placeholder="새 잎이 났다 / 분갈이함 / 꽃대가 올라왔다 …"
-                      maxLength={500}
-                      value={photoDraft.note}
-                      onChange={(event) => setPhotoDraft({ ...photoDraft, note: event.target.value })}
-                    />
-                  </label>
-
-                  {isBusy("photo-prepare") && <div className="photo-preview-note">사진을 줄이는 중…</div>}
-
-                  {pendingPhoto && (
-                    <div className="photo-preview">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={pendingPhoto.thumb} alt="선택한 사진 미리보기" />
-                      <div className="photo-preview-body">
-                        <strong>{pendingPhoto.name}</strong>
-                        <span className="meta">약 {Math.round(pendingPhoto.image.length / 1400)}KB</span>
-                        <button
-                          type="button"
-                          className="btn sm"
-                          onClick={() => {
-                            setPendingPhoto(null);
-                            if (photoInputRef.current) photoInputRef.current.value = "";
-                            // 사진에서 읽어 넣은 날짜였다면 같이 되돌린다.
-                            if (exifDate.current && photoDraft.capturedAt === exifDate.current) {
-                              autoCapturedAt.current = today;
-                              setPhotoDraft((prev) => ({ ...prev, capturedAt: today }));
-                            }
-                            exifDate.current = "";
-                            setPhotoDateHint("");
-                          }}
-                        >
-                          <X size={14} /> 사진 빼기
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="record-submit">
-                    <button
-                      className="btn primary"
-                      type="submit"
-                      disabled={isBusy("photo-upload") || isBusy("photo-prepare")}
-                    >
-                      <Plus size={16} /> {isBusy("photo-upload") ? "저장 중…" : "기록 저장"}
-                    </button>
-                    {recordSavedAt > 0 && (
-                      <span className="record-saved" role="status">
-                        <Check size={15} /> 저장됨
-                      </span>
-                    )}
-                  </div>
-                </form>
-              </div>
-
-              <div className="panel">
-                <div className="panel-title">
-                  <h2><StickyNote size={18} /> 모아보기</h2>
+                <div className="panel-title record-head">
+                  <h2><StickyNote size={18} /> 기록</h2>
                   <span className="meta">
                     {recordStats
                       ? `사진 ${recordStats.photos.toLocaleString()} / ${recordStats.limit.toLocaleString()}장${
@@ -2728,6 +2603,13 @@ export default function Page() {
                         }`
                       : `${photos.length}건`}
                   </span>
+                  <button
+                    type="button"
+                    className="btn primary sm record-new"
+                    onClick={() => openNewRecord({ plantId: recordFilter && recordFilter !== "none" ? recordFilter : "" })}
+                  >
+                    <Plus size={15} /> 기록 추가
+                  </button>
                 </div>
 
                 <div className="record-filter" role="group" aria-label="식물별로 보기">
@@ -2759,48 +2641,21 @@ export default function Page() {
                       <RefreshCw size={14} /> 다시 시도
                     </button>
                   </div>
-                ) : shownRecords.length ? (
-                  <div className="photo-grid">
-                    {shownRecords.map((photo, index) => (
-                      <figure className="photo-card record-card" key={photo.id} style={{ "--i": index } as React.CSSProperties}>
-                        <button
-                          type="button"
-                          className="record-open"
-                          title="눌러서 크게 보기 · 고치기"
-                          onClick={() => openRecord(photo)}
-                        >
-                          {photo.has_image && photo.thumb_url ? (
-                            <span className="photo-thumb">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={photo.thumb_url}
-                                alt={`${photo.plant_name ?? "공통"} ${photo.captured_at}`}
-                                loading="lazy"
-                                onError={(event) => {
-                                  event.currentTarget.style.display = "none";
-                                }}
-                              />
-                            </span>
-                          ) : (
-                            <span className="photo-thumb note-only">
-                              <StickyNote size={20} />
-                            </span>
-                          )}
-                          <span className="record-caption">
-                            <span className="photo-caption-main">
-                              <strong className={photo.plant_id ? "" : "muted-name"}>{photo.plant_name ?? "공통"}</strong>
-                              <span className="meta">{photo.captured_at}</span>
-                            </span>
-                            {photo.note && <span className="record-note">{photo.note}</span>}
-                          </span>
-                        </button>
-                      </figure>
+                ) : recordMonths.length ? (
+                  /* 달이 바뀌는 자리에 달 이름 칸을 하나 끼운다. 달마다 줄을 바꾸면 한두 장뿐인 달에 빈자리가 크게 남는다. */
+                  <div className="photo-grid record-grid">
+                    {recordMonths.map((group) => (
+                      <Fragment key={group.month}>
+                        <div className="record-month-tile">
+                          <strong>{Number(group.month.slice(5, 7))}<small>월</small></strong>
+                          <span className="meta">{group.month.slice(0, 4)} · {group.items.length}건</span>
+                        </div>
+                        {group.items.map((photo, index) => recordCard(photo, index, true))}
+                      </Fragment>
                     ))}
                   </div>
                 ) : (
-                  <div className="empty">
-                    기록 없음
-                  </div>
+                  <div className="empty">기록 없음</div>
                 )}
               </div>
             </section>
@@ -3051,88 +2906,109 @@ export default function Page() {
 
       {recordView && (() => {
         const view = recordView;
-        const showsImage = view.pending ? true : view.removeImage ? false : view.photo.has_image;
-        const saving = isBusy(`record-save:${view.photo.id}`);
+        const photo = view.photo;
+        const showsImage = view.pending ? true : view.removeImage ? false : Boolean(photo?.has_image);
+        const saving = isBusy(`record-save:${photo?.id ?? "new"}`);
+        const preparing = isBusy("record-prepare");
+        const kind = careOf(view.draft.note);
         const setDraft = (patch: Partial<typeof view.draft>) =>
           setRecordView((prev) => (prev ? { ...prev, draft: { ...prev.draft, ...patch }, error: "" } : prev));
+        const draftPlant = allModel.find((plant) => plant.id === view.draft.plantId);
         return (
           <div className="modal-backdrop photo-backdrop" onClick={() => setRecordView(null)}>
             <div
-              className="photo-viewer record-viewer"
+              className={`photo-viewer record-viewer${photo ? "" : " is-new"}`}
               role="dialog"
               aria-modal="true"
-              aria-label="기록 보기 · 고치기"
+              aria-label={photo ? "기록 보기 · 고치기" : "새 기록"}
               onClick={(event) => event.stopPropagation()}
             >
               <div className="photo-viewer-head">
                 <div>
-                  <strong>{view.photo.plant_name ?? "공통"}</strong>
-                  <span className="meta">{view.photo.captured_at}</span>
+                  <strong>{photo ? (photo.plant_name ?? "공통") : "새 기록"}</strong>
+                  <span className="meta">
+                    {photo ? shortDate(photo.captured_at) : draftPlant?.name ?? ""}
+                  </span>
                 </div>
                 <button className="icon-btn" title="닫기" onClick={() => setRecordView(null)}><X size={16} /></button>
               </div>
 
-              <div className="photo-viewer-body">
-                {view.pending ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img src={view.pending.image} alt="바꿀 사진" />
-                ) : !showsImage ? (
-                  <div className="record-noimg">
-                    <StickyNote size={22} />
-                    <span>{view.removeImage ? "저장하면 사진 빠짐" : "사진 없음"}</span>
-                  </div>
-                ) : view.status === "ready" && view.imageUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img src={view.imageUrl} alt={`${view.photo.plant_name ?? "공통"} ${view.photo.captured_at}`} />
-                ) : view.status === "error" ? (
-                  <div className="empty compact-empty">
-                    <p>사진 불러오기 실패</p>
-                    <button className="btn sm" onClick={() => loadRecordImage(view.photo)}>
-                      <RefreshCw size={14} /> 다시 시도
-                    </button>
-                  </div>
-                ) : (
-                  <div className="empty compact-empty">불러오는 중</div>
-                )}
-              </div>
-
-              <div className="record-photo-actions">
-                <label className={`btn sm ${isBusy("record-prepare") ? "busy" : ""}`}>
+              {showsImage ? (
+                <div className="photo-viewer-body">
+                  {view.pending ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img src={view.pending.image} alt="고른 사진" />
+                  ) : view.status === "ready" && view.imageUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img src={view.imageUrl} alt={`${photo?.plant_name ?? "공통"} ${photo?.captured_at ?? ""}`} />
+                  ) : view.status === "error" && photo ? (
+                    <div className="empty compact-empty">
+                      <p>사진 불러오기 실패</p>
+                      <button className="btn sm" onClick={() => loadRecordImage(photo)}>
+                        <RefreshCw size={14} /> 다시 시도
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="empty compact-empty">불러오는 중</div>
+                  )}
+                </div>
+              ) : (
+                /* 사진이 없을 때는 사진 자리 전체가 고르기 단추다. */
+                <label className={`record-drop${preparing ? " busy" : ""}`}>
                   <input
                     ref={recordFileRef}
                     className="photo-pick-input"
                     type="file"
                     accept="image/*"
-                    disabled={isBusy("record-prepare") || saving}
+                    disabled={preparing || saving}
                     onChange={(event) => onRecordFileChange(event.target.files?.[0] ?? null)}
                   />
-                  <Camera size={14} /> {isBusy("record-prepare") ? "줄이는 중…" : showsImage ? "사진 바꾸기" : "사진 넣기"}
+                  {kind ? <CareArt kind={kind} /> : <Camera size={22} />}
+                  <span>{preparing ? "사진 줄이는 중" : view.removeImage ? "저장하면 사진 빠짐 · 눌러서 다른 사진" : "사진 찍기 · 고르기"}</span>
                 </label>
-                {showsImage && (
-                  <button
-                    type="button"
-                    className="btn sm"
-                    onClick={() =>
-                      setRecordView((prev) =>
-                        prev
-                          ? { ...prev, pending: null, removeImage: prev.photo.has_image, error: "" }
-                          : prev,
-                      )
-                    }
-                  >
-                    <X size={14} /> 사진 빼기
-                  </button>
-                )}
-                {(view.pending || view.removeImage) && (
-                  <button
-                    type="button"
-                    className="btn sm"
-                    onClick={() => setRecordView((prev) => (prev ? { ...prev, pending: null, removeImage: false } : prev))}
-                  >
-                    되돌리기
-                  </button>
-                )}
-              </div>
+              )}
+
+              {(showsImage || view.removeImage) && (
+                <div className="record-photo-actions">
+                  {showsImage && (
+                    <label className={`btn sm ${preparing ? "busy" : ""}`}>
+                      <input
+                        ref={recordFileRef}
+                        className="photo-pick-input"
+                        type="file"
+                        accept="image/*"
+                        disabled={preparing || saving}
+                        onChange={(event) => onRecordFileChange(event.target.files?.[0] ?? null)}
+                      />
+                      <Camera size={14} /> {preparing ? "줄이는 중" : "사진 바꾸기"}
+                    </label>
+                  )}
+                  {showsImage && (
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() =>
+                        setRecordView((prev) =>
+                          prev
+                            ? { ...prev, pending: null, removeImage: Boolean(prev.photo?.has_image), error: "" }
+                            : prev,
+                        )
+                      }
+                    >
+                      <X size={14} /> 사진 빼기
+                    </button>
+                  )}
+                  {photo && (view.pending || view.removeImage) && (
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() => setRecordView((prev) => (prev ? { ...prev, pending: null, removeImage: false } : prev))}
+                    >
+                      되돌리기
+                    </button>
+                  )}
+                </div>
+              )}
 
               <form className="record-edit" onSubmit={saveRecord}>
                 <label className="field">
@@ -3145,21 +3021,45 @@ export default function Page() {
                   </select>
                 </label>
                 <label className="field">
-                  <span className="meta">날짜</span>
+                  <span className="meta">날짜{view.dateHint && <em className="date-hint"> · {view.dateHint}</em>}</span>
                   <input
                     className="input"
                     type="date"
                     max={today}
                     value={view.draft.capturedAt}
-                    onChange={(event) => setDraft({ capturedAt: event.target.value })}
+                    onChange={(event) => {
+                      const capturedAt = event.target.value;
+                      setRecordView((prev) =>
+                        prev
+                          ? { ...prev, draft: { ...prev.draft, capturedAt }, dateAuto: false, dateHint: "", error: "" }
+                          : prev,
+                      );
+                    }}
                   />
                 </label>
+
+                {/* 돌봄 낱말은 메모 맨 앞에 들어간다. 다시 누르면 빠진다. */}
+                <div className="care-pick record-edit-note" role="group" aria-label="돌봄">
+                  {CARE_KINDS.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      className={`care-chip${kind === item ? " on" : ""}`}
+                      aria-pressed={kind === item}
+                      onClick={() => setDraft({ note: withCare(view.draft.note, kind === item ? null : item) })}
+                    >
+                      <CareArt kind={item} />
+                      {item}
+                    </button>
+                  ))}
+                </div>
+
                 <label className="field record-edit-note">
                   <span className="meta">메모</span>
                   <textarea
                     className="input textarea"
                     maxLength={500}
-                    placeholder="메모 없음"
+                    rows={2}
                     value={view.draft.note}
                     onChange={(event) => setDraft({ note: event.target.value })}
                   />
@@ -3168,20 +3068,22 @@ export default function Page() {
                 {view.error && <p className="record-error" role="alert">{view.error}</p>}
 
                 <div className="record-edit-actions">
-                  <button
-                    type="button"
-                    className="btn danger"
-                    disabled={isBusy(`photo:${view.photo.id}`) || saving}
-                    onClick={() => deleteRecord(view.photo)}
-                  >
-                    <Trash2 size={15} /> 삭제
-                  </button>
-                  {view.photo.plant_id && (
+                  {photo && (
+                    <button
+                      type="button"
+                      className="btn danger"
+                      disabled={isBusy(`photo:${photo.id}`) || saving}
+                      onClick={() => deleteRecord(photo)}
+                    >
+                      <Trash2 size={15} /> 삭제
+                    </button>
+                  )}
+                  {photo?.plant_id && (
                     <button
                       type="button"
                       className="btn"
                       onClick={() => {
-                        const plantId = view.photo.plant_id as string;
+                        const plantId = photo.plant_id as string;
                         setRecordView(null);
                         openPlantAnalysis(plantId);
                       }}
@@ -3189,8 +3091,8 @@ export default function Page() {
                       식물 정보
                     </button>
                   )}
-                  <button type="submit" className="btn primary" disabled={saving || !recordDirty(view)}>
-                    <Check size={15} /> {saving ? "저장 중…" : "저장"}
+                  <button type="submit" className="btn primary" disabled={saving || preparing || !recordDirty(view)}>
+                    <Check size={15} /> {saving ? "저장 중" : "저장"}
                   </button>
                 </div>
               </form>
@@ -3198,6 +3100,23 @@ export default function Page() {
           </div>
         );
       })()}
+
+      {/* 관리판 카드의 사진 단추가 여는 파일 입력. 화면에는 안 보인다. */}
+      <input
+        ref={quickFileRef}
+        className="photo-pick-input"
+        type="file"
+        accept="image/*"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => onQuickFile(event.target.files?.[0] ?? null)}
+      />
+
+      {flash && (
+        <div className="flash" role="status">
+          <Check size={15} /> {flash}
+        </div>
+      )}
 
       {settingsPlant && (
         <div className="modal-backdrop" onClick={() => setSettingsPlantId(null)}>
