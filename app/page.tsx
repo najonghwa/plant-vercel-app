@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   Archive,
   ArchiveRestore,
-  BarChart3,
   Camera,
   CalendarDays,
   Check,
@@ -503,23 +502,24 @@ export default function Page() {
   const [weather, setWeather] = useState<DailyTemps | null>(null);
   const [memos, setMemos] = useState<DayMemo[]>([]);
   const [photos, setPhotos] = useState<PlantPhoto[]>([]);
-  // 식물 분석에서 보는 그 식물만의 기록. 전체 갤러리(photos)와 따로 둔다.
+  // 식물 상세에서 보는 그 식물만의 기록. 전체 갤러리(photos)와 따로 둔다.
   const [entries, setEntries] = useState<PlantPhoto[]>([]);
   const [entriesPlantId, setEntriesPlantId] = useState("");
-  // 식물 분석에서 보는 그 식물의 AI 조언(최신부터). 조언 글은 사용자 PC의 Claude가 넣는다.
+  // 식물 상세에서 보는 그 식물의 AI 조언(최신부터). 조언 글은 사용자 PC의 Claude가 넣는다.
   const [adviceRows, setAdviceRows] = useState<PlantAdvice[]>([]);
   const [advicePlantId, setAdvicePlantId] = useState("");
   const [photosLoaded, setPhotosLoaded] = useState(false);
   const [photosError, setPhotosError] = useState("");
   // 대시보드에서 '물주기'를 누를 때 기록될 날짜. 기본은 오늘이고, 어제 준 것을
-  // 뒤늦게 기록할 때 캘린더 탭까지 들어가지 않아도 되게 한다.
+  // 뒤늦게 기록할 때 달력까지 들어가지 않아도 되게 한다.
   // 캘린더의 selectedDate와는 따로 둔다. 같이 쓰면 한쪽을 바꿀 때 다른 쪽이 끌려간다.
   const [waterDate, setWaterDate] = useState(today);
-  const [activeTab, setActiveTab] = useState<
-    "dashboard" | "status" | "analysis" | "calendar" | "photos" | "water" | "add"
-  >("dashboard");
+  // 탭은 넷. 식물(analysis) = 표 + 한 식물 상세, 기록(photos) = 모음 + 달력.
+  const [activeTab, setActiveTab] = useState<"dashboard" | "analysis" | "photos" | "water">("dashboard");
+  /** 기록 탭을 보는 방식. 달력은 탭을 따로 두지 않고 여기서 바꿔 본다. */
+  const [recordsAs, setRecordsAs] = useState<"grid" | "calendar">("grid");
   const [selectedPlantId, setSelectedPlantId] = useState("");
-  /** 전체 현황 표의 정렬. 같은 칸을 다시 누르면 방향이 뒤집힌다. */
+  /** 식물 표의 정렬. 같은 칸을 다시 누르면 방향이 뒤집힌다. */
   const [tableSort, setTableSort] = useState<{ key: TableKey; dir: 1 | -1 }>({ key: "dday", dir: 1 });
   const [settingsPlantId, setSettingsPlantId] = useState<string | null>(null);
   // 관리판 카드의 '정리'. 누르면 카드 안에서 까닭을 고르고 한 번 더 눌러 정리한다.
@@ -676,9 +676,9 @@ export default function Page() {
 
   // 사진 목록은 썸네일이라도 무거우므로 사진 탭을 처음 열 때만 가져온다.
   useEffect(() => {
-    // 캘린더 팝업도 그날의 기록을 보여주므로 여기서도 필요하다.
+    // 기록 탭은 모음도 달력(그날 팝업)도 이 목록을 쓴다.
     // 관리판에서 돌봄을 고르면 '이미 남겼는지'를 보여야 하므로 그때도 받는다.
-    if ((activeTab !== "photos" && activeTab !== "calendar" && !careMode) || photosLoaded) return;
+    if ((activeTab !== "photos" && !careMode) || photosLoaded) return;
     reloadPhotos();
   }, [activeTab, photosLoaded, careMode]);
 
@@ -773,7 +773,7 @@ export default function Page() {
     () => buildPlantModel(plants, logs, readings, today, nowMs, weather),
     [plants, logs, readings, today, nowMs, weather],
   );
-  // 정리한 식물은 관리판·현황·급수·설정에서 빠지고, 식물 분석의 '키웠던 식물'에 기록째 남는다.
+  // 정리한 식물은 관리판·식물 표·급수·설정에서 빠지고, 식물 탭 아래 '키웠던 식물'에 기록째 남는다.
   const model = useMemo(() => allModel.filter((plant) => !plant.retired_at), [allModel]);
   const retiredModel = useMemo(
     () =>
@@ -834,7 +834,7 @@ export default function Page() {
   }, [memos]);
 
   /**
-   * 전체 현황 표의 줄 순서. 빈 값(기록 없음)은 방향과 상관없이 늘 아래로 보낸다.
+   * 식물 표의 줄 순서. 빈 값(기록 없음)은 방향과 상관없이 늘 아래로 보낸다.
    * 위로 올라오면 정작 봐야 할 식물이 밀린다.
    */
   const sortedModel = useMemo(() => {
@@ -891,13 +891,13 @@ export default function Page() {
       });
       setPlants((prev) => [...prev, data.plant]);
       setNewPlant(blankPlant);
-      setActiveTab("dashboard");
+      setFlash(`${data.plant.name} 추가`);
     });
   }
 
   /**
    * 정리(죽음·나눔 등). 지우지 않고 정리한 날만 적어 관리판에서 뺀다.
-   * 급수·사진·조언은 그대로 남아 식물 분석의 '키웠던 식물'에서 본다. 서버가 자동급수도 끈다.
+   * 급수·사진·조언은 그대로 남아 식물 탭의 '키웠던 식물'에서 본다. 서버가 자동급수도 끈다.
    * 이미 정리한 식물에 같은 날로 다시 부르면 까닭만 바뀐다.
    */
   async function setRetired(plant: Plant, retired: { at: string; note: RetireNote } | null) {
@@ -1519,7 +1519,7 @@ export default function Page() {
   }
 
   const yesterday = addDays(today, -1);
-  // 분석 탭에서 보고 있는 식물의 기록을 불러온다.
+  // 식물 탭에서 보고 있는 식물의 기록을 불러온다.
   useEffect(() => {
     if (activeTab !== "analysis" || !selectedPlant) return;
     if (entriesPlantId === selectedPlant.id) return;
@@ -1750,23 +1750,14 @@ export default function Page() {
           <button className={`navitem ${activeTab === "dashboard" ? "active" : ""}`} onClick={() => setActiveTab("dashboard")}>
             <Leaf size={17} /> 관리판
           </button>
-          <button className={`navitem ${activeTab === "status" ? "active" : ""}`} onClick={() => setActiveTab("status")}>
-            <BarChart3 size={17} /> 전체 현황
-          </button>
           <button className={`navitem ${activeTab === "analysis" ? "active" : ""}`} onClick={() => setActiveTab("analysis")}>
-            <Activity size={17} /> 식물 분석
-          </button>
-          <button className={`navitem ${activeTab === "calendar" ? "active" : ""}`} onClick={() => setActiveTab("calendar")}>
-            <CalendarDays size={17} /> 달력
+            <Sprout size={17} /> 식물
           </button>
           <button className={`navitem ${activeTab === "photos" ? "active" : ""}`} onClick={() => setActiveTab("photos")}>
             <StickyNote size={17} /> 기록
           </button>
           <button className={`navitem ${activeTab === "water" ? "active" : ""}`} onClick={() => setActiveTab("water")}>
             <Droplets size={17} /> 급수
-          </button>
-          <button className={`navitem ${activeTab === "add" ? "active" : ""}`} onClick={() => setActiveTab("add")}>
-            <Plus size={17} /> 새 식물
           </button>
 
           <div className="sidenav-plate" aria-hidden="true">
@@ -1795,7 +1786,7 @@ export default function Page() {
               {loading ? (
                 <div className="empty">불러오는 중</div>
               ) : filtered.length === 0 ? (
-                <div className="empty">식물 없음 · ‘새 식물’에서 추가</div>
+                <div className="empty">식물 없음 · ‘식물’에서 추가</div>
               ) : (
                 <>
                 {/* 카드의 큰 단추가 할 일을 고른다. 기본은 물주기. */}
@@ -1835,7 +1826,7 @@ export default function Page() {
                         <button
                           type="button"
                           className="pcard-open"
-                          title={`${plant.name} 기록·분석 보기`}
+                          title={`${plant.name} 보기`}
                           onClick={() => openPlantAnalysis(plant.id)}
                         >
                           <span className="pcard-figure">
@@ -1957,15 +1948,29 @@ export default function Page() {
             </section>
           )}
 
-          {activeTab === "status" && (
+          {activeTab === "analysis" && !selectedPlant && (
             <section className="tab-page">
               <div className="panel table-panel">
-                <div className="panel-title">
-                  <h2><BarChart3 size={18} /> 전체 식물 현황</h2>
+                <div className="panel-title plants-head">
+                  <h2><Sprout size={18} /> 식물</h2>
                   <span className="meta">{model.length}종</span>
+                  {/* 새 식물은 이름만 적으면 된다. 탭을 따로 두지 않고 표 머리에서 바로 넣는다. */}
+                  <form className="plant-new" onSubmit={addPlant}>
+                    <input
+                      className="input"
+                      required
+                      placeholder="새 식물 이름"
+                      aria-label="새 식물 이름"
+                      value={newPlant.name}
+                      onChange={(event) => setNewPlant({ ...newPlant, name: event.target.value })}
+                    />
+                    <button className="btn primary sm" type="submit" disabled={isBusy("add-plant")}>
+                      <Plus size={15} /> 추가
+                    </button>
+                  </form>
                 </div>
                 <div className="table-scroll">
-                  <table className="plant-table">
+                  <table className="plant-table plants-table">
                     <thead>
                       <tr>
                         {TABLE_COLUMNS.map((col) => {
@@ -1995,7 +2000,7 @@ export default function Page() {
                               <button
                                 type="button"
                                 className="plant-open"
-                                title={`${plant.name} 분석 보기`}
+                                title={`${plant.name} 보기`}
                                 onClick={() => openPlantAnalysis(plant.id)}
                               >
                                 {plant.name}
@@ -2018,47 +2023,9 @@ export default function Page() {
                     </tbody>
                   </table>
                 </div>
-              </div>
-            </section>
-          )}
-
-          {activeTab === "analysis" && !selectedPlant && (
-            <section className="tab-page">
-              <div className="panel">
-                <div className="panel-title">
-                  <h2><Activity size={18} /> 식물 분석</h2>
-                  <span className="meta">{model.length}종</span>
-                </div>
-
-                <div className="plant-picker">
-                  {model.map((plant) => {
-                    const status = statusFor(plant.dday);
-                    return (
-                      <button
-                        key={plant.id}
-                        type="button"
-                        className="pick-item"
-                        onClick={() => setSelectedPlantId(plant.id)}
-                      >
-                        <span className="pick-art">
-                          <PlantArt name={plant.name} category={plant.category} />
-                        </span>
-                        <span className="pick-id">
-                          <strong>{plant.name}</strong>
-                          {latinNameFor(plant.name) && (
-                            <em className="latin">{latinNameFor(plant.name)}</em>
-                          )}
-                        </span>
-                        <span className={`status ${status.className}`} title={status.full}>
-                          {status.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
 
                 {retiredModel.length > 0 && (
-                  <>
+                  <div className="retired-box">
                     <div className="retired-head">
                       <span>키웠던 식물</span>
                       <span className="meta">{retiredModel.length}종</span>
@@ -2084,7 +2051,7 @@ export default function Page() {
                         </button>
                       ))}
                     </div>
-                  </>
+                  </div>
                 )}
               </div>
             </section>
@@ -2414,73 +2381,7 @@ export default function Page() {
             </section>
           )}
 
-          {activeTab === "calendar" && (
-            <section className="tab-page">
-              <div className="calendar-only">
-                <div className="panel calendar-panel">
-                  <div className="panel-title">
-                    <h2><CalendarDays size={18} /> 달력</h2>
-                    <div className="month-controls">
-                      <button className="icon-btn" onClick={() => setCalendarMonth((prev) => moveMonth(prev, -1))}>
-                        <ChevronLeft size={16} />
-                      </button>
-                      <strong>{calendarMonth}</strong>
-                      <button className="icon-btn" onClick={() => setCalendarMonth((prev) => moveMonth(prev, 1))}>
-                        <ChevronRight size={16} />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="month-grid">
-                    {["일", "월", "화", "수", "목", "금", "토"].map((day) => (
-                      <div className="weekday" key={day}>{day}</div>
-                    ))}
-                    {monthDays.map((day) => {
-                      const dayLogs = logsByDate[day.date] ?? [];
-                      const count = dayLogs.length;
-                      const memoCount = memosByDate[day.date]?.length ?? 0;
-                      // 같은 식물을 하루에 두 번 줬어도 이름은 한 번만 적는다.
-                      const dayNames = Array.from(new Set(dayLogs.map((log) => log.plant_name)));
-                      return (
-                        <button
-                          className={`day-cell ${day.inMonth ? "" : "muted"} ${selectedDate === day.date ? "selected" : ""} ${day.date === today ? "today" : ""}`}
-                          key={day.date}
-                          onClick={() => {
-                            setSelectedDate(day.date);
-                            setDayOpen(true);
-                          }}
-                          // 칸에는 세 종만 적히므로, 마우스를 올리면 그날 준 것을 전부 보여준다.
-                          title={
-                            dayNames.length
-                              ? `${day.date}\n물 준 식물 ${dayNames.length}종\n${dayNames.join(", ")}${memoCount ? `\n메모 ${memoCount}건` : ""}`
-                              : memoCount
-                                ? `${day.date}\n메모 ${memoCount}건`
-                                : day.date
-                          }
-                        >
-                          <span className="day-num">{Number(day.date.slice(-2))}</span>
-                          {memoCount > 0 && <span className="diary-mark" title={`메모 ${memoCount}건`}>&dagger;</span>}
-                          {dayNames.length > 0 && (
-                            <span className="day-plants">
-                              {dayNames.map((name) => (
-                                <span className="day-plant" key={name} title={name}>
-                                  {name}
-                                </span>
-                              ))}
-
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-              </div>
-            </section>
-          )}
-
-          {activeTab === "calendar" && dayOpen && (
+          {activeTab === "photos" && dayOpen && (
             <div className="modal-backdrop" onClick={() => setDayOpen(false)}>
               <div className="modal day-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
                 <div className="modal-head">
@@ -2593,16 +2494,47 @@ export default function Page() {
 
           {activeTab === "photos" && (
             <section className="tab-page">
-              <div className="panel">
+              <div className={`panel${recordsAs === "calendar" ? " calendar-panel calendar-only" : ""}`}>
                 <div className="panel-title record-head">
                   <h2><StickyNote size={18} /> 기록</h2>
-                  <span className="meta">
-                    {recordStats
-                      ? `사진 ${recordStats.photos.toLocaleString()} / ${recordStats.limit.toLocaleString()}장${
-                          recordStats.bytes ? ` · ${formatBytes(recordStats.bytes)}` : ""
-                        }`
-                      : `${photos.length}건`}
-                  </span>
+                  {/* 모음과 달력은 같은 기록을 보는 두 방식이라 탭을 나누지 않는다. */}
+                  <div className="view-switch" role="group" aria-label="보는 방식">
+                    <button
+                      type="button"
+                      className={`rf-chip ${recordsAs === "grid" ? "on" : ""}`}
+                      aria-pressed={recordsAs === "grid"}
+                      onClick={() => setRecordsAs("grid")}
+                    >
+                      모음
+                    </button>
+                    <button
+                      type="button"
+                      className={`rf-chip ${recordsAs === "calendar" ? "on" : ""}`}
+                      aria-pressed={recordsAs === "calendar"}
+                      onClick={() => setRecordsAs("calendar")}
+                    >
+                      달력
+                    </button>
+                  </div>
+                  {recordsAs === "calendar" ? (
+                    <div className="month-controls">
+                      <button className="icon-btn" onClick={() => setCalendarMonth((prev) => moveMonth(prev, -1))}>
+                        <ChevronLeft size={16} />
+                      </button>
+                      <strong>{calendarMonth}</strong>
+                      <button className="icon-btn" onClick={() => setCalendarMonth((prev) => moveMonth(prev, 1))}>
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="meta">
+                      {recordStats
+                        ? `사진 ${recordStats.photos.toLocaleString()} / ${recordStats.limit.toLocaleString()}장${
+                            recordStats.bytes ? ` · ${formatBytes(recordStats.bytes)}` : ""
+                          }`
+                        : `${photos.length}건`}
+                    </span>
+                  )}
                   <button
                     type="button"
                     className="btn primary sm record-new"
@@ -2612,50 +2544,98 @@ export default function Page() {
                   </button>
                 </div>
 
-                <div className="record-filter" role="group" aria-label="식물별로 보기">
-                  <button
-                    type="button"
-                    className={`rf-chip ${recordFilter === "" ? "on" : ""}`}
-                    onClick={() => setRecordFilter("")}
-                  >
-                    전체 <b>{recordTotal}</b>
-                  </button>
-                  {recordFilterOptions.map((option) => (
-                    <button
-                      type="button"
-                      key={option.key}
-                      className={`rf-chip ${recordFilter === option.key ? "on" : ""}`}
-                      onClick={() => setRecordFilter(option.key)}
-                    >
-                      {option.label} <b>{option.n}</b>
-                    </button>
-                  ))}
-                </div>
-
-                {isBusy("photos") || (recordFilter && isBusy(`records:${recordFilter}`)) ? (
-                  <div className="empty">불러오는 중</div>
-                ) : photosError && !recordFilter ? (
-                  <div className="empty">
-                    <p>{photosError}</p>
-                    <button className="btn sm" onClick={() => reloadPhotos()}>
-                      <RefreshCw size={14} /> 다시 시도
-                    </button>
-                  </div>
-                ) : recordMonths.length ? (
-                  /* 달이 바뀌는 자리에 달 이름 칸을 하나 끼운다. 달마다 줄을 바꾸면 한두 장뿐인 달에 빈자리가 크게 남는다. */
-                  <div className="photo-grid record-grid">
-                    {recordMonths.map((group) => (
-                      <Fragment key={group.month}>
-                        <div className="record-month-tile">
-                          <strong>{Number(group.month.slice(5, 7))}<small>월</small></strong>
-                          <span className="meta">{group.month.slice(0, 4)} · {group.items.length}건</span>
-                        </div>
-                        {group.items.map((photo, index) => recordCard(photo, index, true))}
-                      </Fragment>
+                {recordsAs === "calendar" ? (
+                  <div className="month-grid">
+                    {["일", "월", "화", "수", "목", "금", "토"].map((day) => (
+                      <div className="weekday" key={day}>{day}</div>
                     ))}
+                    {monthDays.map((day) => {
+                      const dayLogs = logsByDate[day.date] ?? [];
+                      const count = dayLogs.length;
+                      const memoCount = memosByDate[day.date]?.length ?? 0;
+                      // 같은 식물을 하루에 두 번 줬어도 이름은 한 번만 적는다.
+                      const dayNames = Array.from(new Set(dayLogs.map((log) => log.plant_name)));
+                      return (
+                        <button
+                          className={`day-cell ${day.inMonth ? "" : "muted"} ${selectedDate === day.date ? "selected" : ""} ${day.date === today ? "today" : ""}`}
+                          key={day.date}
+                          onClick={() => {
+                            setSelectedDate(day.date);
+                            setDayOpen(true);
+                          }}
+                          // 칸에는 세 종만 적히므로, 마우스를 올리면 그날 준 것을 전부 보여준다.
+                          title={
+                            dayNames.length
+                              ? `${day.date}\n물 준 식물 ${dayNames.length}종\n${dayNames.join(", ")}${memoCount ? `\n메모 ${memoCount}건` : ""}`
+                              : memoCount
+                                ? `${day.date}\n메모 ${memoCount}건`
+                                : day.date
+                          }
+                        >
+                          <span className="day-num">{Number(day.date.slice(-2))}</span>
+                          {memoCount > 0 && <span className="diary-mark" title={`메모 ${memoCount}건`}>&dagger;</span>}
+                          {dayNames.length > 0 && (
+                            <span className="day-plants">
+                              {dayNames.map((name) => (
+                                <span className="day-plant" key={name} title={name}>
+                                  {name}
+                                </span>
+                              ))}
+
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : (
-                  <div className="empty">기록 없음</div>
+                  <>
+                    <div className="record-filter" role="group" aria-label="식물별로 보기">
+                      <button
+                        type="button"
+                        className={`rf-chip ${recordFilter === "" ? "on" : ""}`}
+                        onClick={() => setRecordFilter("")}
+                      >
+                        전체 <b>{recordTotal}</b>
+                      </button>
+                      {recordFilterOptions.map((option) => (
+                        <button
+                          type="button"
+                          key={option.key}
+                          className={`rf-chip ${recordFilter === option.key ? "on" : ""}`}
+                          onClick={() => setRecordFilter(option.key)}
+                        >
+                          {option.label} <b>{option.n}</b>
+                        </button>
+                      ))}
+                    </div>
+
+                    {isBusy("photos") || (recordFilter && isBusy(`records:${recordFilter}`)) ? (
+                      <div className="empty">불러오는 중</div>
+                    ) : photosError && !recordFilter ? (
+                      <div className="empty">
+                        <p>{photosError}</p>
+                        <button className="btn sm" onClick={() => reloadPhotos()}>
+                          <RefreshCw size={14} /> 다시 시도
+                        </button>
+                      </div>
+                    ) : recordMonths.length ? (
+                      /* 달이 바뀌는 자리에 달 이름 칸을 하나 끼운다. 달마다 줄을 바꾸면 한두 장뿐인 달에 빈자리가 크게 남는다. */
+                      <div className="photo-grid record-grid">
+                        {recordMonths.map((group) => (
+                          <Fragment key={group.month}>
+                            <div className="record-month-tile">
+                              <strong>{Number(group.month.slice(5, 7))}<small>월</small></strong>
+                              <span className="meta">{group.month.slice(0, 4)} · {group.items.length}건</span>
+                            </div>
+                            {group.items.map((photo, index) => recordCard(photo, index, true))}
+                          </Fragment>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="empty">기록 없음</div>
+                    )}
+                  </>
                 )}
               </div>
             </section>
@@ -2720,7 +2700,7 @@ export default function Page() {
                             <button
                               type="button"
                               className="plant-open"
-                              title={`${plant.name} 분석 보기`}
+                              title={`${plant.name} 보기`}
                               onClick={() => openPlantAnalysis(plant.id)}
                             >
                               {plant.name}
@@ -2882,22 +2862,6 @@ export default function Page() {
                 ) : (
                   <div className="empty">토양센서 연결 없음</div>
                 )}
-              </div>
-            </section>
-          )}
-
-          {activeTab === "add" && (
-            <section className="tab-page">
-              <div className="panel add-panel">
-                <div className="panel-title">
-                  <h2><Plus size={18} /> 새 식물 추가</h2>
-                </div>
-                <form className="form-grid add-form simple" onSubmit={addPlant}>
-                  <input className="input" required placeholder="식물 이름" value={newPlant.name} onChange={(event) => setNewPlant({ ...newPlant, name: event.target.value })} />
-                  <button className="btn primary" type="submit">
-                    <CheckCircle size={16} /> 식물 저장
-                  </button>
-                </form>
               </div>
             </section>
           )}

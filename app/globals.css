@@ -6228,7 +6228,7 @@ body {
 /* 관리판은 첫 화면(1707×843)에 카드 네 줄이 다 선다. 넓은 화면에서는 돌봄 줄을 눕혀 낮춘다.
    폰은 어차피 내려 보므로 그림이 위에 선 칸 그대로 둔다. */
 .dash > .care-strip {
-  margin-bottom: -8px;
+  margin-bottom: -6px;
 }
 
 @media (min-width: 641px) {
@@ -6251,5 +6251,180 @@ body {
   .care-tile .care-art {
     width: 28px;
     height: 28px;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   탭 넷으로 (2026-12-17): 관리판 · 식물 · 기록 · 급수
+   식물 = 표 + 새 식물 칸 + 키웠던 식물, 기록 = 모음 · 달력.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* 식물 탭: 표 머리에서 새 식물 이름을 바로 넣는다. 칸은 이름 길이만큼. */
+.plants-head .plant-new {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.plants-head .plant-new .input {
+  width: 150px;
+  height: 34px;
+  min-height: 0;
+  padding: 0 9px;
+  font-size: 13.5px;
+}
+
+.table-panel .plants-head {
+  padding-block: 12px;
+}
+
+.plants-head .plant-new .btn {
+  flex: none;
+}
+
+/* 키웠던 식물은 표 아래 한 줄. 그림 없이 이름과 정리한 날만 적어 표가 첫 화면에 다 선다. */
+.retired-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 18px 12px;
+}
+
+.retired-box .retired-head {
+  flex: none;
+  margin-top: 0;
+  border-top: 0;
+  padding-top: 0;
+}
+
+.retired-box .retired-picker {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 0;
+}
+
+.retired-box .pick-item.retired {
+  display: flex;
+  gap: 7px;
+  border-style: dashed;
+  padding: 3px 9px;
+  font-size: 12.5px;
+}
+
+/* 열다섯 줄과 키웠던 식물 줄이 첫 화면(1707×843)에 다 서게 줄을 조금 낮춘다 */
+.plants-table td {
+  padding-block: 6px;
+}
+
+.retired-box .pick-art,
+.retired-box .pick-id .latin {
+  display: none;
+}
+
+.retired-box .pick-id strong {
+  font-weight: 600;
+}
+
+/* 기록 탭: 모음 · 달력 전환 */
+.view-switch {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.record-head .month-controls {
+  margin-left: auto;
+}
+
+/* 폰: 탭 넷이 한 줄에 같은 폭으로 서고, 고른 탭은 밑줄로만 표시한다.
+   상자로 두면 바로 아래 돌봄 칸과 같은 모양이 두 줄 겹친다. */
+@media (max-width: 640px) {
+  .layout {
+    gap: 12px;
+    padding-top: 10px;
+  }
+
+  .sidenav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .navitem,
+  .navitem.active {
+    justify-content: center;
+    gap: 6px;
+    margin-bottom: -1px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 10px 2px 9px;
+  }
+
+  .navitem.active {
+    border-bottom-color: var(--ink);
+  }
+
+  .navitem:hover {
+    background: transparent;
+    transform: none;
+  }
+
+  /* 돌봄 줄 위아래를 같은 간격으로 */
+  .care-strip {
+    padding: 2px;
+  }
+
+  .plants-head {
+    flex-wrap: wrap;
+  }
+
+  .plants-head .plant-new {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .plants-head .plant-new .input {
+    flex: 1;
+    width: auto;
+    height: 38px;
+    font-size: 16px;
+  }
+
+  .retired-box .retired-head {
+    flex-basis: 100%;
+  }
+
+  /* 폰에서는 분류·메모 칸을 접어 옆으로 밀지 않고 본다. 접힌 것은 식물을 열면 나온다. */
+  .plants-table th:nth-child(3),
+  .plants-table td:nth-child(3),
+  .plants-table th:nth-child(8),
+  .plants-table td:nth-child(8),
+  .plants-table .plant-open svg {
+    display: none;
+  }
+
+  .plants-table th,
+  .plants-table td {
+    padding: 8px 5px;
+  }
+
+  .plants-table th:first-child,
+  .plants-table td:first-child {
+    padding-left: 12px;
+  }
+
+  .record-head .month-controls {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: center;
+    margin-left: 0;
   }
 }
