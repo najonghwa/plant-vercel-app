@@ -6672,3 +6672,20 @@ body {
   .pcard-actions .water-btn svg { width: 13px; height: 13px; }
   .pcard-actions .icon-btn.sm { width: 26px; height: 28px; }
 }
+
+/* 폰 — 관리판 한 줄: 그림·이름·D-day·급수일·단추(물방울 없음). 돌봄(가지치기 등)일 땐 급수일 칸을 접음 */
+@media (max-width: 640px) {
+  .pcard { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 7px; row-gap: 0; padding: 4px 2px 4px 6px; }
+  .pcard-open { grid-column: 1; grid-row: 1; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 5px; }
+  .pcard-figure { width: 22px; }
+  .pcard-id strong, .pcard-id strong.len-6, .pcard-id strong.len-7 { font-size: 14px; letter-spacing: -.03em; }
+  .pcard-line { grid-column: 2; grid-row: 1; padding: 0; margin: 0; font-size: 12px; }
+  .pcard-line em { display: none; }
+  .pcard:has(.care-btn) .pcard-line { display: none; }
+  .pcard-actions { grid-column: 3; grid-row: 1; gap: 1px; align-items: center; }
+  .pcard-actions .water-btn { min-width: 0; min-height: 28px; height: 28px; padding: 0 9px; font-size: 12.5px; white-space: nowrap; }
+  .pcard-actions .water-btn svg { display: none; }
+  .pcard-actions .icon-btn.sm { width: 25px; height: 28px; }
+  .pcard-actions.retire-row { grid-column: 1 / -1; grid-row: 2; }
+  .pcard-actions.retire-row .btn { height: auto; }
+}
