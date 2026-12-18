@@ -6398,3 +6398,38 @@ body {
 .date-label {
   padding: 0 6px;
 }
+
+/* 폰 식물 탭: 새 식물 칸과 표가 오른쪽으로 넘쳐 잘리던 것 (2026-12-18)
+   이름 칸이 제 최소 폭을 고집해 '추가' 단추를 밖으로 밀었고, 표는 6px 넘쳤다. */
+@media (max-width: 640px) {
+  .plants-head .plant-new {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .plants-head .plant-new .input {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+  }
+
+  .plants-head .plant-new .btn {
+    flex: none;
+  }
+
+  .plants-table th,
+  .plants-table td {
+    padding-left: 3px;
+    padding-right: 3px;
+  }
+
+  .plants-table th:first-child,
+  .plants-table td:first-child {
+    padding-left: 12px;
+  }
+
+  .plants-table th:last-child,
+  .plants-table td:last-child {
+    padding-right: 10px;
+  }
+}
