@@ -6433,3 +6433,135 @@ body {
     padding-right: 10px;
   }
 }
+
+/* 폰 관리판 카드 두 단 (2026-12-18)
+   한 줄에 한 장이라 15종을 보려면 여러 번 넘겨야 했다. 폭이 160px 쯤이라
+   학명과 '키운 날'은 접고(식물 탭·상세에 있다) 이름은 두 줄까지 접힌다. */
+@media (max-width: 640px) {
+  .plant-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .pcard {
+    padding: 8px 8px 8px 9px;
+    min-width: 0;
+  }
+
+  .pcard > * {
+    min-width: 0;
+  }
+
+  .pcard-open {
+    gap: 6px;
+    align-items: center;
+  }
+
+  .pcard-figure {
+    width: 30px;
+    flex: none;
+  }
+
+  .pcard-id {
+    min-width: 0;
+  }
+
+  .pcard-id strong {
+    font-size: 13.5px;
+    line-height: 1.2;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  .pcard-id .latin {
+    display: none;
+  }
+
+  .pcard .status {
+    font-size: 11.5px;
+    min-width: 0;
+    padding: 1px 5px;
+  }
+
+  .pcard-line {
+    padding: 5px 0;
+    margin: 6px 0;
+    gap: 0;
+  }
+
+  .pcard-line span + span {
+    display: none;
+  }
+
+  .pcard-line em {
+    font-size: 11px;
+  }
+
+  .pcard-line strong {
+    font-size: 13px;
+  }
+
+  .pcard-actions {
+    gap: 3px;
+  }
+
+  .pcard-actions .water-btn {
+    min-height: 34px;
+    font-size: 13px;
+    padding: 0 6px;
+    min-width: 0;
+    flex: 1 1 0;
+  }
+
+  .pcard-actions .water-btn.done {
+    font-size: 11.5px;
+    letter-spacing: -.02em;
+    padding: 0 2px;
+    gap: 3px;
+    white-space: nowrap;
+  }
+
+  .pcard-actions .water-btn.done svg {
+    display: none;
+  }
+
+  .pcard-actions .care-btn {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .pcard-actions .icon-btn.sm {
+    width: 28px;
+    height: 34px;
+    flex: none;
+  }
+
+  /* 정리 입력 줄: 사유 세 칸이 윗줄, 정리·취소가 아랫줄 */
+  .pcard-actions.retire-row {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+
+  .pcard-actions.retire-row .spot-pick {
+    flex: 1 1 100%;
+    display: flex;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .pcard-actions.retire-row .spot-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .pcard-actions.retire-row .btn.danger {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 32px;
+  }
+}
