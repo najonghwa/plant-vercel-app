@@ -8,7 +8,6 @@ import {
   Archive,
   ArchiveRestore,
   Camera,
-  CalendarDays,
   Check,
   CheckCircle,
   ChevronLeft,
@@ -26,6 +25,7 @@ import {
   StickyNote,
   ThermometerSun,
   Trash2,
+  Undo2,
   X,
 } from "lucide-react";
 import type { DayMemo, Plant, PlantAdvice, PlantPhoto, SensorReading, WateringLog } from "@/lib/types";
@@ -34,6 +34,12 @@ import { PlantArt } from "@/lib/plantArt";
 import { CARE_KINDS, CareArt, careOf, withCare, type CareKind } from "@/lib/care";
 import { noteFor } from "@/lib/plantNotes";
 import { plannedInterval, wateringGaps as intervalGaps, type DailyTemps } from "@/lib/wateringInterval";
+
+/** 머리의 되돌리기가 무를 수 있는 일. 관리판에서 한 번 눌러 남긴 것만 쌓는다. */
+type UndoItem =
+  | { kind: "water"; label: string; log: WateringLog }
+  | { kind: "care"; label: string; photo: PlantPhoto }
+  | { kind: "retire"; label: string; plantId: string };
 
 type PlantModel = Plant & {
   logs: WateringLog[];
@@ -107,6 +113,16 @@ function koreanDate(value: string) {
   const d = toDate(value);
   const days = ["일", "월", "화", "수", "목", "금", "토"];
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${days[d.getDay()]}요일`;
+}
+
+/** 머리 날짜 칸은 좁다. "12월 18일" 과 요일 한 글자로 나눠 쓴다. */
+function monthDay(value: string) {
+  const d = toDate(value);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+
+function weekdayOf(value: string) {
+  return ["일", "월", "화", "수", "목", "금", "토"][toDate(value).getDay()];
 }
 
 /** 카드처럼 좁은 칸에서 쓰는 "09 · 01" 꼴. 연도는 툴팁으로만 남긴다. */
@@ -549,6 +565,8 @@ export default function Page() {
   const quickTarget = useRef<{ plantId: string; date: string; note: string } | null>(null);
   // 저장했다는 한 줄. 잠깐 떴다 사라진다.
   const [flash, setFlash] = useState("");
+  /** 이 화면을 연 뒤 한 번 눌러 남긴 것들(물주기·돌봄·정리). 새로 열면 비워진다. */
+  const [undoStack, setUndoStack] = useState<UndoItem[]>([]);
   // 기록 탭 모아보기: "" 전체, "none" 공통(식물에 안 묶은 기록), 그 외 식물 id
   const [recordFilter, setRecordFilter] = useState("");
   const [filteredRecords, setFilteredRecords] = useState<PlantPhoto[]>([]);
@@ -798,6 +816,20 @@ export default function Page() {
     // 급한 것부터. 고를 일이 없어 정렬 칸은 두지 않는다.
     return [...model].sort((a, b) => (a.dday ?? 999) - (b.dday ?? 999));
   }, [model]);
+  // 되돌리기가 무를 것: 쌓인 것 가운데 아직 남아 있는 가장 나중 것.
+  // 카드의 '취소'로 이미 무른 것, 열어서 사진·메모를 붙인 돌봄 기록은 건너뛴다.
+  const lastUndo = useMemo(() => {
+    for (let i = undoStack.length - 1; i >= 0; i -= 1) {
+      const item = undoStack[i];
+      if (item.kind === "water" && logs.some((log) => log.id === item.log.id)) return item;
+      if (item.kind === "care") {
+        const now = photos.find((photo) => photo.id === item.photo.id);
+        if (now && !now.has_image && now.note.trim() === item.photo.note.trim()) return item;
+      }
+      if (item.kind === "retire" && plants.some((plant) => plant.id === item.plantId && plant.retired_at)) return item;
+    }
+    return null;
+  }, [undoStack, logs, photos, plants]);
 
   const wateredToday = logs.filter((log) => log.watered_at.slice(0, 10) === today).length;
   const dangerPlants = model.filter((plant) => plant.dday !== null && plant.dday < 0);
@@ -896,26 +928,54 @@ export default function Page() {
    * 급수·사진·조언은 그대로 남아 식물 탭의 '키웠던 식물'에서 본다. 서버가 자동급수도 끈다.
    * 이미 정리한 식물에 같은 날로 다시 부르면 까닭만 바뀐다.
    */
+  /** 정리(또는 다시 키우기)를 서버에 적고 화면의 식물 목록에 반영한다. */
+  async function patchRetired(plantId: string, retired: { at: string; note: RetireNote } | null) {
+    const data = await fetchJson<{ plant: Partial<Plant> }>(`/api/plants/${plantId}`, {
+      method: "PATCH",
+      body: JSON.stringify(retired ? { retired_at: retired.at, retired_note: retired.note } : { retired_at: null }),
+    });
+    setPlants((prev) =>
+      prev.map((item) =>
+        item.id === plantId
+          ? {
+              ...item,
+              retired_at: data.plant.retired_at ?? null,
+              retired_note: data.plant.retired_note ?? "",
+              automation_enabled: data.plant.automation_enabled ?? item.automation_enabled,
+            }
+          : item,
+      ),
+    );
+  }
+
   async function setRetired(plant: Plant, retired: { at: string; note: RetireNote } | null) {
     await run(`plant:${plant.id}`, async () => {
-      const data = await fetchJson<{ plant: Partial<Plant> }>(`/api/plants/${plant.id}`, {
-        method: "PATCH",
-        body: JSON.stringify(retired ? { retired_at: retired.at, retired_note: retired.note } : { retired_at: null }),
-      });
-      setPlants((prev) =>
-        prev.map((item) =>
-          item.id === plant.id
-            ? {
-                ...item,
-                retired_at: data.plant.retired_at ?? null,
-                retired_note: data.plant.retired_note ?? "",
-                automation_enabled: data.plant.automation_enabled ?? item.automation_enabled,
-              }
-            : item,
-        ),
-      );
+      await patchRetired(plant.id, retired);
       setRetireDraft(null);
-      if (retired && settingsPlantId === plant.id) setSettingsPlantId(null);
+      if (retired) {
+        if (settingsPlantId === plant.id) setSettingsPlantId(null);
+        setUndoStack((prev) => [...prev, { kind: "retire", label: `${plant.name} 정리`, plantId: plant.id }]);
+      }
+    });
+  }
+
+  /** 머리의 되돌리기. 방금 한 번 눌러 남긴 것을 묻지 않고 무른다. 또 누르면 그 앞의 것. */
+  async function undoLast() {
+    const item = lastUndo;
+    if (!item) return;
+    await run("undo", async () => {
+      if (item.kind === "water") {
+        await fetchJson<{ deleted: WateringLog }>(`/api/watering-logs/${item.log.id}`, { method: "DELETE" });
+        setLogs((prev) => prev.filter((log) => log.id !== item.log.id));
+      } else if (item.kind === "care") {
+        await fetchJson<{ deleted: { id: string } }>(`/api/plant-photos/${item.photo.id}`, { method: "DELETE" });
+        removeRecord(item.photo.id);
+        bumpRecordCount(recordKeyOf(item.photo.plant_id), -1);
+      } else {
+        await patchRetired(item.plantId, null);
+      }
+      setUndoStack((prev) => prev.filter((entry) => entry !== item));
+      setFlash(`${item.label} 되돌림`);
     });
   }
 
@@ -963,6 +1023,7 @@ export default function Page() {
       });
       upsertRecord(data.photo);
       bumpRecordCount(recordKeyOf(data.photo.plant_id), 1);
+      setUndoStack((prev) => [...prev, { kind: "care", label: `${plant.name} ${kind}`, photo: data.photo }]);
     });
   }
 
@@ -1027,6 +1088,7 @@ export default function Page() {
         }),
       });
       setLogs((prev) => [data.log, ...prev]);
+      setUndoStack((prev) => [...prev, { kind: "water", label: `${plant.name} 물주기`, log: data.log }]);
     });
   }
 
@@ -1634,84 +1696,100 @@ export default function Page() {
     <main className="shell">
       <header className="topbar">
         <div className="wrap topbar-inner">
-          <div>
+          <div className="brand">
             <div className="eyebrow">
               <Sprout size={16} />
               Hortus Domesticus
             </div>
             <h1>J&rsquo;s Smart Farm</h1>
           </div>
-          <div className="actions instruments">
-            {/* 집계(물 줘야 할 것). 날짜 왼쪽에 둔다 — 사용자 요청. 낱말이 어색해 라틴 약어. */}
-            <div className="tally">
-              <span className="tally-item late" title={`늦음: ${listPlantNames(dangerPlants)}`}>
-                <em>Late</em>
-                <b>{overdue}</b>
-              </span>
-              <span className="tally-item today" title={`오늘: ${listPlantNames(todayPlants)}`}>
-                <em>Today</em>
-                <b>{dueToday}</b>
-              </span>
-              <span className="tally-item soon" title={`이틀 안: ${listPlantNames(soonPlants)}`}>
-                <em>Soon</em>
-                <b>{soon}</b>
-              </span>
-              <span className="tally-item done" title={`오늘 준 기록 ${wateredToday}건 · 모두 ${model.length}종`}>
-                <em>Done</em>
-                <b>{wateredToday}</b>
-              </span>
+          <div className="instruments">
+            <div className="inst-main">
+              {/* 집계(물 줘야 할 것). 날짜 왼쪽에 둔다 — 사용자 요청. 낱말이 어색해 라틴 낱말. 0 은 흐리게. */}
+              <div className="tally">
+                <span className={`tally-item late${overdue ? "" : " zero"}`} title={`늦음: ${listPlantNames(dangerPlants)}`}>
+                  <b>{overdue}</b>
+                  <em>Late</em>
+                </span>
+                <span className={`tally-item today${dueToday ? "" : " zero"}`} title={`오늘: ${listPlantNames(todayPlants)}`}>
+                  <b>{dueToday}</b>
+                  <em>Today</em>
+                </span>
+                <span className={`tally-item soon${soon ? "" : " zero"}`} title={`이틀 안: ${listPlantNames(soonPlants)}`}>
+                  <b>{soon}</b>
+                  <em>Soon</em>
+                </span>
+                <span
+                  className={`tally-item done${wateredToday ? "" : " zero"}`}
+                  title={`오늘 준 기록 ${wateredToday}건 · 모두 ${model.length}종`}
+                >
+                  <b>{wateredToday}</b>
+                  <em>Done</em>
+                </span>
+              </div>
+
+              {/* 물 준 날짜. ‹ ›로 하루씩, 날짜를 누르면 달력. 브라우저에 붙은 뒤에만 그려
+                  서버 시계(UTC)로 그린 날짜가 잠깐 보이지 않게 한다. */}
+              {mounted && (
+                <div className={`date-chip ${waterDate === today ? "" : "past"}`} title="물주기 날짜">
+                  <button
+                    type="button"
+                    className="date-step"
+                    onClick={() => setWaterDate(addDays(waterDate, -1))}
+                    aria-label="하루 전"
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <button type="button" className="date-label" onClick={openDatePicker} aria-label="달력에서 날짜 고르기">
+                    <span className="date-label-rel">
+                      {waterDate === today
+                        ? "오늘"
+                        : waterDate === yesterday
+                          ? "어제"
+                          : `${dateDiff(today, waterDate)}일 전`}
+                      {" · "}
+                      {weekdayOf(waterDate)}
+                    </span>
+                    <span className="date-label-abs">{monthDay(waterDate)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="date-step"
+                    disabled={waterDate >= today}
+                    onClick={() => setWaterDate(addDays(waterDate, 1))}
+                    aria-label="하루 뒤"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                  <input
+                    ref={dateInputRef}
+                    className="date-hidden"
+                    type="date"
+                    max={today}
+                    value={waterDate}
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    onChange={(event) => setWaterDate(event.target.value || today)}
+                  />
+                </div>
+              )}
             </div>
 
-            {/* 물 준 날짜. ‹ ›로 하루씩, 달력으로 멀리. 브라우저에 붙은 뒤에만 그려
-                서버 시계(UTC)로 그린 날짜가 잠깐 보이지 않게 한다. */}
-            {mounted && (
-              <div className={`date-chip ${waterDate === today ? "" : "past"}`} title="물주기 날짜">
-                <button
-                  type="button"
-                  className="date-step"
-                  onClick={() => setWaterDate(addDays(waterDate, -1))}
-                  aria-label="하루 전"
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                <button type="button" className="date-label" onClick={openDatePicker} aria-label="달력에서 날짜 고르기">
-                  <span className="date-label-rel">
-                    {waterDate === today
-                      ? "오늘"
-                      : waterDate === yesterday
-                        ? "어제"
-                        : `${dateDiff(today, waterDate)}일 전`}
-                  </span>
-                  <span className="date-label-abs">{koreanDate(waterDate)}</span>
-                </button>
-                <button
-                  type="button"
-                  className="date-step"
-                  disabled={waterDate >= today}
-                  onClick={() => setWaterDate(addDays(waterDate, 1))}
-                  aria-label="하루 뒤"
-                >
-                  <ChevronRight size={16} />
-                </button>
-                <button type="button" className="date-step date-cal" onClick={openDatePicker} aria-label="달력">
-                  <CalendarDays size={15} />
-                </button>
-                <input
-                  ref={dateInputRef}
-                  className="date-hidden"
-                  type="date"
-                  max={today}
-                  value={waterDate}
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  onChange={(event) => setWaterDate(event.target.value || today)}
-                />
-              </div>
-            )}
-
-            <button className="icon-btn refresh-btn" onClick={loadAll} disabled={loading} title="새로고침" aria-label="새로고침">
-              <RefreshCw size={15} />
-            </button>
+            <div className="inst-tools">
+              <button
+                type="button"
+                className="tool-btn"
+                onClick={undoLast}
+                disabled={!lastUndo || isBusy("undo")}
+                title={lastUndo ? `${lastUndo.label} 되돌리기` : "되돌리기"}
+                aria-label="되돌리기"
+              >
+                <Undo2 size={17} />
+              </button>
+              <button type="button" className="tool-btn" onClick={loadAll} disabled={loading} title="새로고침" aria-label="새로고침">
+                <RefreshCw size={16} />
+              </button>
+            </div>
           </div>
         </div>
       </header>

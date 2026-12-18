@@ -3575,141 +3575,12 @@ body {
 }
 
 
-/* ═══════════════════════════════════════════════════════════════════════
-   헤더 계기판 (2026-09-08)
-   집계·날짜·새로고침을 같은 높이의 칸으로 한 줄에. 제목 옆에 크기가 제각각인
-   상자가 서 있던 것을 정리한다. 관리판의 '물 준 날짜' 상자는 여기로 흡수.
-   ═══════════════════════════════════════════════════════════════════════ */
-
-.instruments {
-  display: flex;
-  align-items: stretch;
-  gap: 10px;
-}
-
-.instruments > * {
-  height: 42px;
-  box-sizing: border-box;
-}
-
-/* 날짜 칸 */
-.date-chip {
-  position: relative;
-  display: inline-flex;
-  align-items: stretch;
-  border: 1.5px solid var(--ink);
-  border-radius: 2px;
-  background: rgba(255, 255, 255, .38);
-  box-shadow: var(--lift-1);
-}
-
-.date-chip.past {
-  border-color: var(--amber);
-}
-
-.date-step {
-  display: inline-flex;
-  width: 34px;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  background: transparent;
-  color: var(--ink-soft);
-  cursor: pointer;
-  transition: background-color .12s, color .12s;
-}
-
-.date-step:hover:not(:disabled) {
-  background: rgba(255, 255, 255, .5);
-  color: var(--ink);
-}
-
-.date-step:disabled {
-  opacity: .28;
-  cursor: default;
-}
-
-.date-step + .date-label,
-.date-label + .date-step,
-.date-step + .date-cal {
-  border-left: 1px solid var(--paper-line);
-}
-
-.date-label {
-  display: inline-flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 1px;
-  border: 0;
-  background: transparent;
-  padding: 0 12px;
-  color: var(--ink);
-  font: inherit;
-  line-height: 1.1;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.date-label:hover {
-  background: rgba(255, 255, 255, .5);
-}
-
-.date-label-rel {
-  font-family: var(--kr);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: .04em;
-  color: var(--ink-faint);
-}
-
-.date-chip.past .date-label-rel {
-  color: var(--amber);
-}
-
-.date-label-abs {
-  font-family: var(--kr);
-  font-size: 13.5px;
-  font-weight: 600;
-  font-variant-numeric: lining-nums;
-}
-
-/* 달력은 브라우저 것을 그대로 쓰되 입력칸은 숨긴다. display:none이면 showPicker가 안 된다. */
-.date-hidden {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.refresh-btn {
-  width: 42px;
-  border-width: 1.5px;
-}
-
 /* 검색·정렬만 남은 도구 줄 */
 .dash-bar-row {
   grid-template-columns: minmax(0, 1fr) 150px;
 }
 
-@media (max-width: 980px) {
-  .instruments {
-    flex-wrap: wrap;
-  }
-}
-
 @media (max-width: 640px) {
-  .instruments {
-    gap: 8px;
-  }
-
-  .date-label {
-    padding: 0 10px;
-  }
-
   .dash-bar-row {
     grid-template-columns: 1fr;
   }
@@ -3920,50 +3791,6 @@ body {
   color: var(--ink-faint);
 }
 
-/* 헤더 집계 */
-.tally {
-  display: inline-flex;
-  align-items: stretch;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  background: rgba(255, 255, 255, .38);
-  box-shadow: var(--lift-1);
-}
-
-.tally-item {
-  display: inline-flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 1px;
-  padding: 0 13px;
-  cursor: default;
-}
-
-.tally-item + .tally-item {
-  border-left: 1px solid var(--paper-line);
-}
-
-.tally-item em {
-  font-family: var(--lat);
-  font-variant: small-caps;
-  letter-spacing: .12em;
-  font-style: normal;
-  font-size: 10.5px;
-  color: var(--ink-faint);
-}
-
-.tally-item b {
-  font-family: var(--lat);
-  font-variant-numeric: lining-nums;
-  font-size: 17px;
-  font-weight: 500;
-  line-height: 1;
-}
-
-.tally-item.late b { color: var(--rose); }
-.tally-item.today b { color: var(--amber); }
-.tally-item.soon b { color: var(--green); }
 
 
 /* 전체 현황 표: 아홉 칸으로 줄여 한 화면에 */
@@ -4091,16 +3918,6 @@ body {
 .calendar-item strong svg {
   flex: none;
   color: var(--ink-faint);
-}
-
-@media (max-width: 980px) {
-  .tally {
-    flex: 1 1 auto;
-  }
-
-  .tally-item {
-    flex: 1 1 auto;
-  }
 }
 
 @media (max-width: 640px) {
@@ -5613,7 +5430,7 @@ body {
 }
 
 /* 영문 소형 대문자용 자간(.1~.12em)이 한글 이름표에도 걸려 "온 도", "식 물"처럼 벌어졌다.
-   한글이 들어가는 이름표만 자간을 거의 없앤다. 영문만 쓰는 곳(.eyebrow·.tally-item em)은 그대로. */
+   한글이 들어가는 이름표만 자간을 거의 없앤다. 영문만 쓰는 곳(.eyebrow)은 그대로. */
 .meta,
 .stat-label,
 .sensor-label,
@@ -6300,21 +6117,6 @@ body {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   머리 센서 칸 걷어냄 (2026-12-18)
-   폰에서는 날짜 칸이 남는 폭을 채워 집계 줄과 오른쪽 끝이 맞는다.
-   ═══════════════════════════════════════════════════════════════════════ */
-
-@media (max-width: 640px) {
-  .instruments > .date-chip {
-    flex: 1 1 auto;
-  }
-
-  .date-chip .date-label {
-    flex: 1 1 auto;
-  }
-}
-
-/* ═══════════════════════════════════════════════════════════════════════
    머리 줄 좌우 끝을 본문과 맞춤 (2026-12-18)
    .topbar 의 좌우 패딩(24px)이 .wrap 여백(16px)에 더해져, 화면이 좁으면
    머리(제목·집계·날짜)만 본문보다 24px 안쪽에 서 있었다.
@@ -6325,9 +6127,236 @@ body {
   padding-right: 0;
 }
 
+/* ═══════════════════════════════════════════════════════════════════════
+   머리 계기판 다시 (2026-12-18)
+   상자 셋(집계·날짜·새로고침)이 줄마다 남는 폭을 채우느라 늘어져 있었다.
+   · 집계: 상자·그림자 없이 숫자 위, 이름 아래. 0 은 흐리게.
+   · 날짜: ‹ 날짜 › 만, 글자 길이만큼의 폭. 달력은 날짜를 누르면 열린다.
+   · 되돌리기·새로고침: 테두리 없는 아이콘.
+   좁은 화면에서는 제목 줄 오른쪽 끝에 아이콘 둘, 그 아래 한 줄에 집계 + 날짜.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.instruments,
+.inst-main {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.inst-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* 집계 */
+.tally {
+  display: flex;
+  align-items: stretch;
+  gap: 20px;
+}
+
+.tally-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-width: 32px;
+  cursor: default;
+}
+
+.tally-item b {
+  font-family: var(--lat);
+  font-variant-numeric: lining-nums;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.tally-item em {
+  font-family: var(--lat);
+  font-style: italic;
+  font-size: 13.5px;
+  line-height: 1;
+  color: var(--ink-soft);
+}
+
+.tally-item.late b { color: var(--rose); }
+.tally-item.today b { color: var(--amber); }
+.tally-item.soon b { color: var(--green); }
+
+.tally-item.zero b,
+.tally-item.zero em {
+  color: var(--ink-faint);
+}
+
+.tally-item.zero b {
+  font-weight: 500;
+}
+
+/* 날짜 칸 */
+.date-chip {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+  height: 40px;
+  box-sizing: border-box;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .38);
+}
+
+.date-chip.past {
+  border-color: var(--amber);
+}
+
+.date-step {
+  display: inline-flex;
+  width: 32px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color .12s, color .12s;
+}
+
+.date-step:hover:not(:disabled) {
+  background: rgba(255, 255, 255, .5);
+  color: var(--ink);
+}
+
+.date-step:disabled {
+  opacity: .28;
+  cursor: default;
+}
+
+.date-label {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  padding: 0 4px;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.date-label:hover {
+  background: rgba(255, 255, 255, .5);
+}
+
+.date-label-rel {
+  font-family: var(--kr);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-faint);
+}
+
+.date-chip.past .date-label-rel {
+  color: var(--amber);
+}
+
+.date-label-abs {
+  font-family: var(--kr);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: lining-nums;
+}
+
+/* 달력은 브라우저 것을 그대로 쓰되 입력칸은 숨긴다. display:none이면 showPicker가 안 된다. */
+.date-hidden {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 되돌리기·새로고침 */
+.tool-btn {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  padding: 0;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color .12s, color .12s;
+}
+
+.tool-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, .5);
+  color: var(--ink);
+}
+
+.tool-btn:disabled {
+  opacity: .3;
+  cursor: default;
+}
+
+@media (max-width: 980px) {
+  .topbar-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand tools"
+      "main main";
+    align-items: end;
+    gap: 14px 10px;
+  }
+
+  .brand {
+    grid-area: brand;
+  }
+
+  .instruments {
+    display: contents;
+  }
+
+  .inst-tools {
+    grid-area: tools;
+  }
+
+  .inst-main {
+    grid-area: main;
+  }
+}
+
 @media (max-width: 640px) {
-  /* 날짜 칸이 줄 끝까지 넓어진 만큼, 날짜 글자는 화살표 사이 가운데에 */
-  .date-chip .date-label {
-    align-items: center;
+  .topbar {
+    padding-top: 20px;
+    padding-bottom: 14px;
+  }
+
+  .inst-main {
+    gap: 10px;
+  }
+
+  /* 집계가 날짜 칸 왼쪽의 남는 폭을 넷으로 나눠 쓴다 */
+  .tally {
+    flex: 1 1 auto;
+    gap: 0;
+  }
+
+  .tally-item {
+    flex: 1 1 0;
+    min-width: 0;
   }
 }
