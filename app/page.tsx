@@ -1576,7 +1576,6 @@ export default function Page() {
     });
   }
 
-  const yesterday = addDays(today, -1);
   // 식물 탭에서 보고 있는 식물의 기록을 불러온다.
   useEffect(() => {
     if (activeTab !== "analysis" || !selectedPlant) return;
@@ -1741,16 +1740,9 @@ export default function Page() {
                     <ChevronLeft size={16} />
                   </button>
                   <button type="button" className="date-label" onClick={openDatePicker} aria-label="달력에서 날짜 고르기">
-                    <span className="date-label-rel">
-                      {waterDate === today
-                        ? "오늘"
-                        : waterDate === yesterday
-                          ? "어제"
-                          : `${dateDiff(today, waterDate)}일 전`}
-                      {" · "}
-                      {weekdayOf(waterDate)}
+                    <span className="date-label-abs">
+                      {monthDay(waterDate)} ({weekdayOf(waterDate)})
                     </span>
-                    <span className="date-label-abs">{monthDay(waterDate)}</span>
                   </button>
                   <button
                     type="button"

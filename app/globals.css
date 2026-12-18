@@ -23,8 +23,8 @@
   --radius: 2px;
   --radius-sm: 2px;
   --shadow: none;
-  /* 숫자만 프리텐다드(아래 "J Num"), 라틴 글자는 Cormorant, 섞인 한글은 프리텐다드. */
-  --lat: "J Num", var(--font-lat), "Cormorant Garamond", "Pretendard Variable", Pretendard, var(--font-kr), Georgia, serif;
+  /* 2026-12-18: 영문·숫자도 모두 프리텐다드 한 벌. 명조(Cormorant)·이탤릭·작은 대문자는 쓰지 않는다. */
+  --lat: "Pretendard Variable", Pretendard, var(--font-kr), "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --kr: "Pretendard Variable", Pretendard, var(--font-kr), "Nanum Myeongjo", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
 
@@ -1883,7 +1883,7 @@ body::after {
 }
 
 .latin {
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-soft);
   letter-spacing: .01em;
 }
@@ -1898,7 +1898,7 @@ body::after {
 .weekday,
 .plant-table thead th {
   font-family: var(--lat);
-  font-variant: small-caps;
+  font-variant: normal;
   letter-spacing: .12em;
   font-weight: 600;
   text-transform: none;
@@ -1920,7 +1920,7 @@ body::after {
 
 .eyebrow {
   font-family: var(--lat);
-  font-variant: small-caps;
+  font-variant: normal;
   letter-spacing: .16em;
   font-size: 13px;
   font-weight: 600;
@@ -1930,7 +1930,7 @@ body::after {
 
 h1 {
   font-family: var(--lat);
-  font-style: italic;
+  font-style: normal;
   font-weight: 500;
   letter-spacing: 0;
   color: var(--ink);
@@ -2097,7 +2097,7 @@ h1 {
 
 .stat-value em {
   font-family: var(--lat);
-  font-style: italic;
+  font-style: normal;
   font-weight: 400;
   font-size: 15px;
   margin-left: 5px;
@@ -2164,7 +2164,7 @@ h1 {
   background: transparent;
   padding: 2px 9px;
   font-family: var(--lat);
-  font-variant: small-caps;
+  font-variant: normal;
   letter-spacing: .14em;
   font-size: 12.5px;
   font-weight: 600;
@@ -2220,7 +2220,7 @@ h1 {
   background: transparent;
   padding: 0;
   font-family: var(--lat);
-  font-style: italic;
+  font-style: normal;
   font-size: 13.5px;
   color: var(--ink-soft);
   letter-spacing: .01em;
@@ -2258,7 +2258,7 @@ h1 {
 
 .pmetric-sub {
   font-family: var(--lat);
-  font-style: italic;
+  font-style: normal;
   font-weight: 400;
   font-size: 12.5px;
   color: var(--ink-soft);
@@ -2266,7 +2266,7 @@ h1 {
 
 .pcard-meta {
   font-family: var(--lat);
-  font-style: italic;
+  font-style: normal;
   font-size: 13.5px;
   color: var(--ink-soft);
 }
@@ -2297,7 +2297,7 @@ h1 {
 .sensor-age {
   border-radius: 2px;
   font-family: var(--lat);
-  font-style: italic;
+  font-style: normal;
   font-variant: normal;
   letter-spacing: 0;
   font-size: 13px;
@@ -2319,7 +2319,7 @@ h1 {
 .warn-note,
 .water-date-note {
   font-family: var(--lat);
-  font-style: italic;
+  font-style: normal;
   font-size: 13.5px;
   font-weight: 500;
 }
@@ -2526,7 +2526,7 @@ h1 {
   border: 1px dashed var(--line);
   border-radius: 2px;
   font-family: var(--lat);
-  font-style: italic;
+  font-style: normal;
   font-size: 15px;
   color: var(--ink-soft);
 }
@@ -2539,7 +2539,7 @@ h1 {
 
 .hint {
   font-family: var(--lat);
-  font-style: italic;
+  font-style: normal;
   color: var(--ink-faint);
 }
 
@@ -2641,7 +2641,7 @@ h1 {
 .sidenav-plate .latin,
 .h2-latin,
 .plant-list-name .latin {
-  font-style: italic;
+  font-style: normal;
 }
 
 /* 한글이 주가 되는 보조 문구는 명조로 */
@@ -2788,12 +2788,12 @@ h1 {
 
 .pcard-id .latin {
   font-size: 12.5px;
-  font-style: italic;
+  font-style: normal;
 }
 
 .pcard-where {
   font-family: var(--lat);
-  font-variant: small-caps;
+  font-variant: normal;
   letter-spacing: .1em;
   font-size: 12.5px;
   color: var(--ink-faint);
@@ -2808,7 +2808,7 @@ h1 {
   border-bottom: 1px solid var(--paper-line);
   padding: 8px 0;
   font-family: var(--lat);
-  font-variant: small-caps;
+  font-variant: normal;
   letter-spacing: .08em;
   font-size: 13px;
   color: var(--ink-soft);
@@ -2905,7 +2905,7 @@ h1 {
 
 .plate-foot {
   font-family: var(--lat);
-  font-variant: small-caps;
+  font-variant: normal;
   font-variant-numeric: lining-nums;
   letter-spacing: .12em;
   font-size: 12.5px;
@@ -3784,7 +3784,7 @@ body {
 /* 카드 한 줄 요약: 라벨은 라틴 소문자 대문자꼴 */
 .pcard-line em {
   font-family: var(--lat);
-  font-variant: small-caps;
+  font-variant: normal;
   letter-spacing: .12em;
   font-style: normal;
   font-size: 12px;
@@ -3862,7 +3862,7 @@ body {
 
 .pick-id .latin {
   font-size: 11.5px;
-  font-style: italic;
+  font-style: normal;
 }
 
 .analysis-head {
@@ -3973,7 +3973,7 @@ body {
 
 .species-facts dt {
   font-family: var(--lat);
-  font-variant: small-caps;
+  font-variant: normal;
   letter-spacing: .1em;
   font-size: 11.5px;
   color: var(--ink-faint);
@@ -4479,7 +4479,7 @@ body {
 
 .water-chip em {
   font-family: var(--lat);
-  font-variant: small-caps;
+  font-variant: normal;
   letter-spacing: .1em;
   font-style: normal;
   font-size: 10.5px;
@@ -4604,7 +4604,7 @@ body {
 
 .plate-credit {
   font-family: var(--lat);
-  font-variant: small-caps;
+  font-variant: normal;
   font-variant-numeric: lining-nums;
   letter-spacing: .08em;
   font-size: 11px;
@@ -6177,7 +6177,7 @@ body {
 
 .tally-item em {
   font-family: var(--lat);
-  font-style: italic;
+  font-style: normal;
   font-size: 13.5px;
   line-height: 1;
   color: var(--ink-soft);
@@ -6359,4 +6359,42 @@ body {
     flex: 1 1 0;
     min-width: 0;
   }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   머리 글꼴을 프리텐다드로 (2026-12-18)
+   제목과 Late·Today 의 명조 이탤릭이 별로라는 말. 날짜는 요일까지 한 줄.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.topbar h1 {
+  font-family: var(--kr);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  font-size: clamp(22px, 2.2vw, 30px);
+}
+
+.topbar .eyebrow {
+  font-family: var(--kr);
+  font-variant: normal;
+  text-transform: uppercase;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .14em;
+  color: var(--ink-faint);
+}
+
+.tally-item b {
+  font-family: var(--kr);
+}
+
+.tally-item em {
+  font-family: var(--kr);
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.date-label {
+  padding: 0 6px;
 }
