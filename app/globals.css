@@ -6599,3 +6599,47 @@ body {
     letter-spacing: -.04em;
   }
 }
+
+/* 폰 두 단 카드: 긴 이름은 칸에 차는 만큼만 줄이고, 카드 안 숨을 틔움 (2026-12-18)
+   6자 13px·7자 12px 이면 한 줄에 찬다(전에는 11px 까지 줄여 옆이 비었다).
+   사진·정리 단추는 테두리를 걷어 급수 단추 하나만 도드라지게. */
+@media (max-width: 640px) {
+  .plant-grid {
+    gap: 10px 8px;
+  }
+
+  .pcard {
+    padding: 12px 9px 11px 10px;
+  }
+
+  .pcard-id strong.len-6 {
+    font-size: 13px;
+    letter-spacing: -.03em;
+  }
+
+  .pcard-id strong.len-7 {
+    font-size: 12px;
+    letter-spacing: -.05em;
+  }
+
+  .pcard-line {
+    padding: 8px 0;
+    margin: 10px 0;
+  }
+
+  .pcard-actions {
+    gap: 5px;
+  }
+
+  .pcard-actions .water-btn {
+    min-height: 36px;
+  }
+
+  .pcard-actions .icon-btn.sm {
+    width: 28px;
+    height: 36px;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+}
