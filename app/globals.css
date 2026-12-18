@@ -6572,8 +6572,25 @@ body {
     width: 26px;
   }
 
+  /* 그림 칸이 40px 로 고정돼 있어 이름 칸이 14px 좁았다 */
+  .pcard-open {
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    gap: 5px;
+  }
+
+  .pcard-id {
+    text-align: left;
+  }
+
+  .pcard-id strong {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .pcard-id strong.len-6 {
-    font-size: 12px;
+    font-size: 11.5px;
     letter-spacing: -.03em;
   }
 
