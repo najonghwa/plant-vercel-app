@@ -1901,6 +1901,34 @@ export default function Page() {
                           </span>
                         </div>
 
+                        {retireDraft?.id === plant.id ? (
+                          <div className="pcard-actions retire-row">
+                            <span className="spot-pick">
+                              {RETIRE_NOTES.map((note) => (
+                                <button
+                                  key={note}
+                                  type="button"
+                                  className={`spot-btn${retireDraft.note === note ? " on" : ""}`}
+                                  aria-pressed={retireDraft.note === note}
+                                  onClick={() => setRetireDraft({ id: plant.id, note })}
+                                >
+                                  {note}
+                                </button>
+                              ))}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn danger sm"
+                              disabled={isBusy(`plant:${plant.id}`)}
+                              onClick={() => setRetired(plant, { at: today, note: retireDraft.note })}
+                            >
+                              정리
+                            </button>
+                            <button type="button" className="icon-btn sm" title="취소" onClick={() => setRetireDraft(null)}>
+                              <X size={14} />
+                            </button>
+                          </div>
+                        ) : (
                         <div className="pcard-actions">
                           {careMode ? (
                             careDone ? (
@@ -1945,7 +1973,15 @@ export default function Page() {
                           >
                             <Camera size={14} />
                           </button>
+                          <button
+                            className="icon-btn sm"
+                            title="정리 — 관리판에서 빼고 기록은 남김"
+                            onClick={() => setRetireDraft({ id: plant.id, note: "죽음" })}
+                          >
+                            <Archive size={14} />
+                          </button>
                         </div>
+                        )}
                       </article>
                     );
                   })}
@@ -2077,47 +2113,6 @@ export default function Page() {
                         <span className="latin h2-latin">{latinNameFor(selectedPlant.name)}</span>
                       )}
                     </h2>
-                    {!selectedPlant.retired_at && (
-                      <div className="retired-actions">
-                        {retireDraft?.id === selectedPlant.id ? (
-                          <>
-                            <span className="spot-pick">
-                              {RETIRE_NOTES.map((note) => (
-                                <button
-                                  key={note}
-                                  type="button"
-                                  className={`spot-btn${retireDraft.note === note ? " on" : ""}`}
-                                  aria-pressed={retireDraft.note === note}
-                                  onClick={() => setRetireDraft({ id: selectedPlant.id, note })}
-                                >
-                                  {note}
-                                </button>
-                              ))}
-                            </span>
-                            <button
-                              type="button"
-                              className="btn danger sm"
-                              disabled={isBusy(`plant:${selectedPlant.id}`)}
-                              onClick={() => setRetired(selectedPlant, { at: today, note: retireDraft.note })}
-                            >
-                              정리
-                            </button>
-                            <button type="button" className="btn sm" onClick={() => setRetireDraft(null)}>
-                              취소
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn sm"
-                            title="관리판에서 빼고 기록은 남김"
-                            onClick={() => setRetireDraft({ id: selectedPlant.id, note: "죽음" })}
-                          >
-                            <Archive size={14} /> 정리
-                          </button>
-                        )}
-                      </div>
-                    )}
                     {selectedPlant.retired_at && (
                       <div className="retired-actions">
                         <span className="spot-pick">

@@ -6665,3 +6665,10 @@ body {
   .pcard-actions.retire-row .spot-pick { flex: 1 1 auto; width: auto; }
   .pcard-actions.retire-row .btn.danger { flex: none; }
 }
+
+/* 폰 — 줄 안 급수 단추를 글 크기에 맞춤 */
+@media (max-width: 640px) {
+  .pcard-actions .water-btn { min-width: 52px; min-height: 28px; padding: 0 8px; font-size: 12.5px; gap: 4px; }
+  .pcard-actions .water-btn svg { width: 13px; height: 13px; }
+  .pcard-actions .icon-btn.sm { width: 26px; height: 28px; }
+}
