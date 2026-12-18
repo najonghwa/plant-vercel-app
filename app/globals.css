@@ -6565,3 +6565,20 @@ body {
     min-height: 32px;
   }
 }
+
+/* 폰 두 단 카드: 긴 이름은 글자를 줄여 한 줄에 (2026-12-18) */
+@media (max-width: 640px) {
+  .pcard-figure {
+    width: 26px;
+  }
+
+  .pcard-id strong.len-6 {
+    font-size: 12px;
+    letter-spacing: -.03em;
+  }
+
+  .pcard-id strong.len-7 {
+    font-size: 11px;
+    letter-spacing: -.04em;
+  }
+}

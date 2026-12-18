@@ -1088,7 +1088,7 @@ export default function Page() {
         }),
       });
       setLogs((prev) => [data.log, ...prev]);
-      setUndoStack((prev) => [...prev, { kind: "water", label: `${plant.name} 물주기`, log: data.log }]);
+      setUndoStack((prev) => [...prev, { kind: "water", label: `${plant.name} 급수`, log: data.log }]);
     });
   }
 
@@ -1730,7 +1730,7 @@ export default function Page() {
               {/* 물 준 날짜. ‹ ›로 하루씩, 날짜를 누르면 달력. 브라우저에 붙은 뒤에만 그려
                   서버 시계(UTC)로 그린 날짜가 잠깐 보이지 않게 한다. */}
               {mounted && (
-                <div className={`date-chip ${waterDate === today ? "" : "past"}`} title="물주기 날짜">
+                <div className={`date-chip ${waterDate === today ? "" : "past"}`} title="급수 날짜">
                   <button
                     type="button"
                     className="date-step"
@@ -1841,7 +1841,7 @@ export default function Page() {
                       onClick={() => setCareMode(item)}
                     >
                       <CareArt kind={item ?? "물주기"} />
-                      <span>{item ?? "물주기"}</span>
+                      <span>{item ?? "급수"}</span>
                     </button>
                   ))}
                 </div>
@@ -1874,7 +1874,9 @@ export default function Page() {
                             <PlantArt name={plant.name} category={plant.category} />
                           </span>
                           <span className="pcard-id">
-                            <strong>{plant.name}</strong>
+                            <strong className={plant.name.length >= 7 ? "len-7" : plant.name.length >= 6 ? "len-6" : undefined}>
+                              {plant.name}
+                            </strong>
                             {latinNameFor(plant.name) && (
                               <em className="latin">{latinNameFor(plant.name)}</em>
                             )}
@@ -1886,7 +1888,7 @@ export default function Page() {
 
                         <div className="pcard-line">
                           <span>
-                            <em>물 준 날</em>
+                            <em>급수일</em>
                             <strong title={plant.lastWatered ?? undefined}>
                               {plant.lastWatered ? shortDate(plant.lastWatered) : "—"}
                             </strong>
@@ -1952,7 +1954,7 @@ export default function Page() {
                               disabled={isBusy(`water:${plant.id}`)}
                               onClick={() => cancelWateringOn(plant, waterDate)}
                             >
-                              <CheckCircle size={15} />{dateLabel} 물 줬음 · 취소
+                              <CheckCircle size={15} />{dateLabel} 급수 완료 · 취소
                             </button>
                           ) : (
                             <button
@@ -1960,7 +1962,7 @@ export default function Page() {
                               disabled={isBusy(`water:${plant.id}`)}
                               onClick={() => quickWater(plant)}
                             >
-                              <Droplets size={15} />{dateLabel} 물주기
+                              <Droplets size={15} />{dateLabel} 급수
                             </button>
                           )}
                           <button
@@ -2434,7 +2436,7 @@ export default function Page() {
                   {/* 1. 물 준 식물. 눌러서 바로 남기고 바로 취소한다. */}
                   <section className="day-sec">
                     <div className="day-sec-head">
-                      <span className="day-sec-title"><Droplets size={14} /> 물 준 식물</span>
+                      <span className="day-sec-title"><Droplets size={14} /> 급수한 식물</span>
                       <span className="meta">{selectedDateLogs.length}건</span>
                     </div>
                     <div className="water-picker">
@@ -2607,7 +2609,7 @@ export default function Page() {
                           // 칸에는 세 종만 적히므로, 마우스를 올리면 그날 준 것을 전부 보여준다.
                           title={
                             dayNames.length
-                              ? `${day.date}\n물 준 식물 ${dayNames.length}종\n${dayNames.join(", ")}${memoCount ? `\n메모 ${memoCount}건` : ""}`
+                              ? `${day.date}\n급수 ${dayNames.length}종\n${dayNames.join(", ")}${memoCount ? `\n메모 ${memoCount}건` : ""}`
                               : memoCount
                                 ? `${day.date}\n메모 ${memoCount}건`
                                 : day.date
