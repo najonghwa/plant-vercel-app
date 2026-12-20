@@ -6689,3 +6689,13 @@ body {
   .pcard-actions.retire-row { grid-column: 1 / -1; grid-row: 2; }
   .pcard-actions.retire-row .btn { height: auto; }
 }
+
+/* 폰 — 관리판 줄의 칸을 모든 줄에서 같은 자리에(표처럼 세로 정렬) */
+@media (max-width: 640px) {
+  .plant-grid { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 7px; }
+  .pcard { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 7px; }
+  .pcard .status { min-width: 40px; text-align: center; justify-content: center; box-sizing: border-box; }
+  .pcard-line { justify-content: flex-end; }
+  .pcard-line strong { font-variant-numeric: tabular-nums; }
+  .pcard-actions .water-btn { flex: 1 1 auto; justify-content: center; }
+}
