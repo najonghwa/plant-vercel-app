@@ -515,7 +515,7 @@ const recordKeyOf = (plantId: string | null) => plantId ?? "none";
 
 type RecordStats = { photos: number; limit: number; bytes: number | null; db_bytes: number | null };
 
-async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
+async function fetchJson<T>(url: string, options?: RequestInit, retried = false): Promise<T> {
   const response = await fetch(url, {
     ...options,
     headers: {
@@ -526,6 +526,20 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
+    // 기록을 바꾸는 요청은 암호를 거친다(middleware.ts). 이 브라우저에서 한 번만 넣으면 1년 간다.
+    if (response.status === 401 && body.needKey && !retried) {
+      const password = window.prompt("암호");
+      if (password) {
+        const login = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password }),
+        });
+        if (login.ok) return fetchJson<T>(url, options, true);
+        throw new Error("암호 틀림");
+      }
+      throw new Error("암호 필요");
+    }
     throw new Error(body.error ?? "서버에서 처리하지 못했습니다. 잠시 뒤 다시 시도해주세요.");
   }
 

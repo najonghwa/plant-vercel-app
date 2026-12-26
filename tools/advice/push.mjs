@@ -29,7 +29,12 @@ if (!items.length) {
 
 const res = await fetch(`${BASE}/api/plant-advice`, {
   method: "POST",
-  headers: { "content-type": "application/json", "user-agent": "plant-advice-push" },
+  headers: {
+    "content-type": "application/json",
+    "user-agent": "plant-advice-push",
+    // 사이트에 쓰기 암호가 걸려 있으면 PC 환경변수 PLANT_APP_PASSWORD 로 낸다.
+    ...(process.env.PLANT_APP_PASSWORD ? { "x-app-key": process.env.PLANT_APP_PASSWORD } : {}),
+  },
   body: JSON.stringify({ items }),
 });
 const body = await res.json().catch(() => ({}));
