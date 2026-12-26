@@ -6720,3 +6720,92 @@ body {
 @media (max-width: 640px) {
   .detail-switch { margin-left: 0; flex: 1 1 100%; }
 }
+
+/* ── 돌봄 일지: 급수·돌봄마다 한 줄, 날짜는 최신순 ── */
+.care-log {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  column-gap: 10px;
+  margin: 6px 0 16px;
+}
+.care-log-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+  padding: 7px 2px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13.5px;
+}
+.care-log-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  line-height: 22px;
+}
+.care-log-kind .care-art { width: 22px; height: 22px; }
+.care-log-count {
+  min-width: 18px;
+  text-align: right;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  line-height: 22px;
+}
+.care-log-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 11px;
+  max-height: 44px;
+  overflow: hidden;
+  line-height: 22px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.care-log-days > * { white-space: nowrap; }
+.care-log-days .first { color: var(--ink); font-weight: 700; }
+.care-log-days button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+.journal-sub { margin-top: 4px; }
+
+/* ── 기록 창 정리: 분류 네 칸 두 줄 → 식물·날짜 한 줄 → 메모 ── */
+.record-edit .care-pick {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.record-edit .care-chip {
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  border-radius: 8px;
+  padding: 6px 2px;
+  font-size: 12.5px;
+}
+.record-edit .care-chip .care-art { flex: 0 0 auto; width: 18px; height: 18px; }
+.record-drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  border-radius: 8px;
+}
+.record-drop .care-art { width: 26px; height: 26px; }
+.record-edit .textarea { min-height: 76px; }
+@media (max-width: 640px) {
+  .record-edit { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .record-edit .input[type="date"] { padding-inline: 8px; }
+}

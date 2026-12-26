@@ -129,6 +129,12 @@ function weekdayOf(value: string) {
 }
 
 /** 카드처럼 좁은 칸에서 쓰는 "09 · 01" 꼴. 연도는 툴팁으로만 남긴다. */
+/** 돌봄 일지의 날짜. 올해는 "12·21", 다른 해는 "25·12·21". */
+function dayLabel(date: string, today: string) {
+  const md = `${Number(date.slice(5, 7))}·${Number(date.slice(8, 10))}`;
+  return date.slice(0, 4) === today.slice(0, 4) ? md : `${date.slice(2, 4)}·${md}`;
+}
+
 function shortDate(value: string) {
   return value.slice(5, 10).replace("-", " · ");
 }
@@ -1733,10 +1739,18 @@ export default function Page() {
   }
 
   // 식물 상세의 '마지막 분갈이' 같은 줄. 기록이 최신순이라 처음 걸리는 것이 마지막에 한 것이다.
-  const careLast = CARE_KINDS.flatMap((kind) => {
-    const last = ownedEntries.find((entry) => careOf(entry.note) === kind);
-    return last ? [{ kind, last }] : [];
-  });
+  // 식물 상세의 돌봄 일지: 급수와 돌봄마다 언제 했는지 최신순으로 한 줄씩.
+  const careLog: Array<{ kind: CareKind | "급수"; days: Array<{ date: string; entry: PlantPhoto | null }> }> = [];
+  if (selectedPlant) {
+    const watered = Array.from(new Set(selectedPlant.logs.map((log) => log.watered_at.slice(0, 10)))).sort().reverse();
+    careLog.push({ kind: "급수", days: watered.map((date) => ({ date, entry: null })) });
+    for (const kind of CARE_KINDS) {
+      const days = ownedEntries
+        .filter((entry) => careOf(entry.note) === kind)
+        .map((entry) => ({ date: entry.captured_at.slice(0, 10), entry }));
+      if (days.length) careLog.push({ kind, days });
+    }
+  }
 
   /**
    * 기록 한 장. 기록 탭(식물 이름이 제목)과 식물 상세(날짜가 제목)가 같은 모양을 쓴다.
@@ -2502,41 +2516,52 @@ export default function Page() {
                   {detailView === "records" && (
                   <div className="journal">
                     <div className="chart-title journal-title">
-                      <span><StickyNote size={15} /> 이 식물의 기록</span>
-                      <span className="meta">{ownedEntries.length}건</span>
+                      <span><StickyNote size={15} /> 돌봄 일지</span>
+                      <button type="button" className="btn sm" onClick={() => openNewRecord({ plantId: selectedPlant.id })}>
+                        <Plus size={14} /> 기록
+                      </button>
                     </div>
 
-                    {careLast.length > 0 && (
-                      <div className="care-last">
-                        {careLast.map(({ kind, last }) => (
-                          <button
-                            type="button"
-                            key={kind}
-                            className="care-last-item"
-                            title={`마지막 ${kind} ${last.captured_at}`}
-                            onClick={() => openRecord(last)}
-                          >
-                            <CareArt kind={kind} />
+                    <div className="care-log">
+                      {careLog.map(({ kind, days }) => (
+                        <div className="care-log-row" key={kind}>
+                          <span className="care-log-kind">
+                            <CareArt kind={kind === "급수" ? "물주기" : kind} />
                             {kind}
-                            <b>{shortDate(last.captured_at)}</b>
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                          </span>
+                          <span className="care-log-count">{days.length || "—"}</span>
+                          <span className="care-log-days">
+                            {days.map(({ date, entry }, index) =>
+                              entry ? (
+                                <button
+                                  type="button"
+                                  key={entry.id}
+                                  className={index === 0 ? "first" : undefined}
+                                  title={date}
+                                  onClick={() => openRecord(entry)}
+                                >
+                                  {dayLabel(date, today)}
+                                </button>
+                              ) : (
+                                <span key={date} className={index === 0 ? "first" : undefined} title={date}>
+                                  {dayLabel(date, today)}
+                                </span>
+                              ),
+                            )}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="chart-title journal-title journal-sub">
+                      <span><Camera size={15} /> 기록</span>
+                      <span className="meta">{ownedEntries.length}건</span>
+                    </div>
 
                     {isBusy(`entries:${selectedPlant.id}`) ? (
                       <div className="empty compact-empty">불러오는 중</div>
                     ) : (
                       <div className="photo-grid">
-                        <button
-                          type="button"
-                          className="record-add"
-                          onClick={() => openNewRecord({ plantId: selectedPlant.id })}
-                          title="기록 추가"
-                        >
-                          <Plus size={18} />
-                          <span>추가</span>
-                        </button>
                         {ownedEntries.map((entry, index) => recordCard(entry, index, false))}
                       </div>
                     )}
@@ -3139,6 +3164,22 @@ export default function Page() {
               )}
 
               <form className="record-edit" onSubmit={saveRecord}>
+                {/* 돌봄 낱말은 메모 맨 앞에 들어간다. 다시 누르면 빠진다. */}
+                <div className="care-pick record-edit-note" role="group" aria-label="돌봄">
+                  {CARE_KINDS.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      className={`care-chip${kind === item ? " on" : ""}`}
+                      aria-pressed={kind === item}
+                      onClick={() => setDraft({ note: withCare(view.draft.note, kind === item ? null : item) })}
+                    >
+                      <CareArt kind={item} />
+                      {item}
+                    </button>
+                  ))}
+                </div>
+
                 <label className="field">
                   <span className="meta">식물</span>
                   <select className="select" value={view.draft.plantId} onChange={(event) => setDraft({ plantId: event.target.value })}>
@@ -3166,28 +3207,13 @@ export default function Page() {
                   />
                 </label>
 
-                {/* 돌봄 낱말은 메모 맨 앞에 들어간다. 다시 누르면 빠진다. */}
-                <div className="care-pick record-edit-note" role="group" aria-label="돌봄">
-                  {CARE_KINDS.map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      className={`care-chip${kind === item ? " on" : ""}`}
-                      aria-pressed={kind === item}
-                      onClick={() => setDraft({ note: withCare(view.draft.note, kind === item ? null : item) })}
-                    >
-                      <CareArt kind={item} />
-                      {item}
-                    </button>
-                  ))}
-                </div>
-
                 <label className="field record-edit-note">
-                  <span className="meta">메모</span>
                   <textarea
                     className="input textarea"
                     maxLength={500}
-                    rows={2}
+                    rows={3}
+                    placeholder="메모"
+                    aria-label="메모"
                     value={view.draft.note}
                     onChange={(event) => setDraft({ note: event.target.value })}
                   />
