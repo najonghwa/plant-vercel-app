@@ -6809,3 +6809,13 @@ body {
   .record-edit { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .record-edit .input[type="date"] { padding-inline: 8px; }
 }
+
+/* 식물 상세 기록 보기 — 겹친 줄·빈 틈 걷고, 폰은 기록 카드 두 칸 */
+.journal { border-top: 0; padding-top: 0; gap: 8px; }
+.journal .journal-title { margin: 0; }
+.journal .care-log { margin: 0 0 8px; }
+.journal .journal-sub { margin: 0; }
+.analysis-head { margin-bottom: 12px; }
+@media (max-width: 640px) {
+  .journal .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+}
