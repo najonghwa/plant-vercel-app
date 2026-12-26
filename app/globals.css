@@ -6710,7 +6710,6 @@ body {
   .plate-3 .plate-figure { order: 1; }
   .plate-3 .metrics-rail { order: 2; }
   .plate-3 .species-page { order: 3; }
-  .plate-3 .plate-art { max-height: 150px; }
   .bulk-auto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bulk-auto-grid input { width: 72px; }
 }
