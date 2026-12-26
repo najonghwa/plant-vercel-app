@@ -12,13 +12,13 @@
   --ink: #2c2519;
   --ink-soft: #5b4f3f;
   --muted: #6f6352;
-  --ink-faint: #9a8d77;
+  --ink-faint: #7a6e5b;
   --green: #4f6b45;
   --green-strong: #3e5636;
   --green-soft: #e3e8d3;
-  --amber: #a5771f;
+  --amber: #8a6212;
   --amber-soft: #f3e7c6;
-  --rose: #a84c6d;
+  --rose: #963f60;
   --rose-soft: #f2dde4;
   --radius: 2px;
   --radius-sm: 2px;
@@ -6698,4 +6698,19 @@ body {
   .pcard-line { justify-content: flex-end; }
   .pcard-line strong { font-variant-numeric: tabular-nums; }
   .pcard-actions .water-btn { flex: 1 1 auto; justify-content: center; }
+}
+
+/* 조언이 낡았을 때 날짜 옆 낱말 */
+.advice-stale { font-style: normal; margin-left: 6px; color: var(--rose); font-weight: 600; }
+
+/* 폰 — 머리 윗줄 걷음, 상세는 숫자를 설명보다 먼저, 일괄 입력칸은 값 길이만큼 */
+@media (max-width: 640px) {
+  .topbar .eyebrow { display: none; }
+  .plate.plate-3 { display: flex; flex-direction: column; }
+  .plate-3 .plate-figure { order: 1; }
+  .plate-3 .metrics-rail { order: 2; }
+  .plate-3 .species-page { order: 3; }
+  .plate-3 .plate-art { max-height: 150px; }
+  .bulk-auto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bulk-auto-grid input { width: 72px; }
 }

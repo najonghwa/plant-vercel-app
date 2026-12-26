@@ -33,6 +33,7 @@ import { latinNameFor } from "@/lib/latinNames";
 import { PlantArt } from "@/lib/plantArt";
 import { CARE_KINDS, CareArt, careOf, withCare, type CareKind } from "@/lib/care";
 import { noteFor } from "@/lib/plantNotes";
+import { careProfiles } from "@/lib/careProfiles";
 import { plannedInterval, wateringGaps as intervalGaps, type DailyTemps } from "@/lib/wateringInterval";
 
 /** 머리의 되돌리기가 무를 수 있는 일. 관리판에서 한 번 눌러 남긴 것만 쌓는다. */
@@ -51,6 +52,8 @@ type PlantModel = Plant & {
   firstWatered: string | null;
   nextDue: string | null;
   dday: number | null;
+  /** 마른 쪽이 안전한 식물(다육·관엽·건조형). 예정일이 지나도 주기의 절반까지는 재촉하지 않는다. */
+  droughtSafe: boolean;
 };
 
 /**
@@ -209,7 +212,18 @@ function buildPlantModel(
   }, {});
   const readingByDevice = latestBy(readings, (reading) => reading.device_id);
 
-  return plants.map<PlantModel>((plant) => {
+  const month = Number(today.slice(5, 7));
+  const winter = month >= 11 || month <= 2;
+
+  return plants.map<PlantModel>((raw) => {
+    // 물·빛 선호를 한 번도 적지 않은 식물은 기본 표(lib/careProfiles)의 값으로 채운다. DB는 건드리지 않는다.
+    const profile = careProfiles[raw.name];
+    const plant: Plant =
+      !raw.sunlight && profile
+        ? { ...raw, category: raw.category || profile.category, water_level: profile.water_level, sunlight: profile.sunlight }
+        : raw;
+    const dry = plant.water_level.includes("적게");
+    const droughtSafe = dry || (plant.category.includes("관엽") && plant.water_level === "보통");
     const plantLogs = (byPlant[plant.name] ?? []).sort((a, b) =>
       a.watered_at.localeCompare(b.watered_at),
     );
@@ -246,6 +260,15 @@ function buildPlantModel(
       basis.push(`흙 ${soilMoisture}%로 젖어 이틀 늦춤`);
     }
 
+    // 겨울(11~2월)엔 마른 쪽이 안전한 식물의 주기를 너무 짧게 잡지 않는다. 다육·건조형 28일, 그 밖 14일.
+    if (winter && droughtSafe) {
+      const floor = /다육|선인장/.test(plant.category) || plant.water_level === "적게" || plant.water_level === "매우 적게" ? 28 : 14;
+      if (days < floor) {
+        days = floor;
+        basis.push(`겨울 하한 ${floor}일`);
+      }
+    }
+
     const interval = Math.max(2, Math.min(60, Math.round(days)));
     const nextDue = lastWatered ? addDays(lastWatered, interval) : null;
 
@@ -258,6 +281,7 @@ function buildPlantModel(
       firstWatered: dates[0] ?? null,
       nextDue,
       dday: nextDue ? dateDiff(nextDue, today) : null,
+      droughtSafe,
     };
   });
 }
@@ -281,11 +305,18 @@ const TABLE_COLUMNS: Array<{ key: TableKey; label: string; numeric?: boolean }> 
 ];
 
 /** 정리한 까닭. 서버(app/api/plants/[id])와 같은 목록. */
-const RETIRE_NOTES = ["죽음", "나눔", "기타"] as const;
+const RETIRE_NOTES = ["죽음", "나눔", "철 끝남", "기타"] as const;
 type RetireNote = (typeof RETIRE_NOTES)[number];
 
-function statusFor(dday: number | null) {
+/** 마른 쪽이 안전한 식물은 예정일을 넘겨도 주기의 절반까지는 '지남'으로 재촉하지 않는다. */
+function isLate(plant: { dday: number | null; interval: number; droughtSafe: boolean }) {
+  if (plant.dday === null || plant.dday >= 0) return false;
+  return !plant.droughtSafe || -plant.dday > plant.interval / 2;
+}
+
+function statusFor(dday: number | null, late = true) {
   if (dday === null) return { label: "—", className: "ok", full: "급수 기록 없음" };
+  if (dday < 0 && !late) return { label: String(dday), className: "soon", full: `${Math.abs(dday)}일 지남` };
   if (dday < 0) return { label: String(dday), className: "late", full: `${Math.abs(dday)}일 늦음` };
   if (dday === 0) return { label: "+0", className: "soon", full: "오늘" };
   if (dday <= 2) return { label: `+${dday}`, className: "soon", full: `${dday}일 남음` };
@@ -832,8 +863,8 @@ export default function Page() {
   }, [undoStack, logs, photos, plants]);
 
   const wateredToday = logs.filter((log) => log.watered_at.slice(0, 10) === today).length;
-  const dangerPlants = model.filter((plant) => plant.dday !== null && plant.dday < 0);
-  const todayPlants = model.filter((plant) => plant.dday === 0);
+  const dangerPlants = model.filter(isLate);
+  const todayPlants = model.filter((plant) => plant.dday === 0 || (plant.dday !== null && plant.dday < 0 && !isLate(plant)));
   // 오늘 이미 물을 준 식물이 "곧 물줘야 함"에도 같이 잡혀 할 일이 남은 것처럼 보이던 문제를 막는다.
   const soonPlants = model.filter(
     (plant) =>
@@ -1847,7 +1878,7 @@ export default function Page() {
                 </div>
                 <div className="plant-grid">
                   {filtered.map((plant, index) => {
-                    const status = statusFor(plant.dday);
+                    const status = statusFor(plant.dday, isLate(plant));
                     // 고른 돌봄을 이 날짜에 이미 남겼는지. 낱말만 있는 기록이면 눌러서 바로 무를 수 있다.
                     const careDone = careMode
                       ? photos.find(
@@ -2031,7 +2062,7 @@ export default function Page() {
                     </thead>
                     <tbody>
                       {sortedModel.map((plant) => {
-                        const status = statusFor(plant.dday);
+                        const status = statusFor(plant.dday, isLate(plant));
                         return (
                           <tr key={plant.id}>
                             <td>
@@ -2285,6 +2316,7 @@ export default function Page() {
                       {ownedAdvice[0] && (
                         <span className="meta" title={`${localStamp(ownedAdvice[0].data_until)}까지의 기록 반영`}>
                           {shortDate(localStamp(ownedAdvice[0].created_at))}
+                          {dateDiff(today, localStamp(ownedAdvice[0].created_at).slice(0, 10)) > 21 && <em className="advice-stale">지남</em>}
                         </span>
                       )}
                     </div>
@@ -2690,8 +2722,6 @@ export default function Page() {
                 <div className="panel-title">
                   <h2><Droplets size={18} /> 자동급수 설정</h2>
                 </div>
-
-                <p className="hint">토양센서 값이 수분 기준 아래일 때만 펌프 작동 · 센서 없는 식물은 꺼 둔 것과 같음</p>
 
                 <form className="bulk-auto" onSubmit={applyBulkAutomation}>
                   <div className="meta">모든 식물에 같은 값 넣기</div>

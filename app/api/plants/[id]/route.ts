@@ -50,7 +50,7 @@ function seoulToday() {
   return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 }
 
-const RETIRE_NOTES = ["죽음", "나눔", "기타"];
+const RETIRE_NOTES = ["죽음", "나눔", "철 끝남", "기타"];
 
 /**
  * 이름·분류·자리·정리한 날을 고친다.
