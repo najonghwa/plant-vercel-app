@@ -2032,7 +2032,7 @@ export default function Page() {
                                 disabled={isBusy(`care:${plant.id}`)}
                                 onClick={() => (careBare ? cancelCare(careDone) : openRecord(careDone))}
                               >
-                                <CheckCircle size={15} />{careMode}{careBare ? " 완료" : " · 보기"}
+                                <CheckCircle size={15} />{careBare ? "완료" : "보기"}
                               </button>
                             ) : (
                               <button
@@ -2049,7 +2049,7 @@ export default function Page() {
                               disabled={isBusy(`water:${plant.id}`)}
                               onClick={() => cancelWateringOn(plant, waterDate)}
                             >
-                              <CheckCircle size={15} />급수 완료
+                              <CheckCircle size={15} />완료
                             </button>
                           ) : (
                             <button
