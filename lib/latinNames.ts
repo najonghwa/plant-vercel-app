@@ -7,6 +7,7 @@ const LATIN_NAMES: Record<string, string> = {
   고무나무미니: "Ficus elastica",
   고무나무: "Ficus elastica",
   라임오렌지나무: "Citrus × sinensis",
+  라임오렌지: "Citrus × sinensis",
   레몬타임: "Thymus × citriodorus",
   아틀란티스: "Phedimus takesimensis",
   오렌지자스민: "Murraya paniculata",

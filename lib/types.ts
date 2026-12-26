@@ -3,6 +3,8 @@ export type Plant = {
   name: string;
   category: string;
   location: "거실" | "베란다";
+  /** 방 이름(거실·안방·작업실·테라스). 비어 있으면 location 으로 어림한다. */
+  room?: string;
   /** 지금 자리로 옮긴 날(YYYY-MM-DD). 모르면 null. */
   location_since?: string | null;
   /** 정리한 날(YYYY-MM-DD). 있으면 관리판·급수에서 빠지고 기록은 남는다. */

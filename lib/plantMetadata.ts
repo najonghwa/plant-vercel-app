@@ -23,6 +23,8 @@ async function migratePlantMetadata() {
   // 정리한 날·까닭. 지우면 급수·사진·조언이 다 사라져서, 죽거나 나눈 식물은 지우지 않고 정리한다.
   await query("alter table plants add column if not exists retired_at date");
   await query("alter table plants add column if not exists retired_note text not null default ''");
+  // 방 이름(거실·안방·작업실·테라스). 급수 간격 식은 여전히 location(테라스=베란다, 나머지=거실)으로 가른다.
+  await query("alter table plants add column if not exists room text not null default ''");
   await query(
     `create table if not exists plant_sensor_configs (
        plant_id uuid primary key references plants(id) on delete cascade,

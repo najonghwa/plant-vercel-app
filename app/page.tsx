@@ -243,7 +243,7 @@ function buildPlantModel(
       fallback: estimateBaseInterval(plant.water_level),
     });
     let days = plan.days;
-    const basis = [`${plant.location === "베란다" ? "창가" : "실내"} — ${plan.basis}`];
+    const basis = [`${roomOf(plant)} — ${plan.basis}`];
 
     // 흙 센서를 떼면 기기가 0을 보내는 경우가 있는데, 그걸 "완전히 말랐다"로 읽으면
     // 멀쩡한 식물이 계속 긴급으로 뜬다. 6시간 안에 들어온 실측만 쓴다.
@@ -303,6 +303,14 @@ const TABLE_COLUMNS: Array<{ key: TableKey; label: string; numeric?: boolean }> 
   { key: "logs", label: "기록", numeric: true },
   { key: "note", label: "메모" },
 ];
+
+/** 방 이름. 테라스만 찬 자리로 치고 나머지는 실내로 친다(서버 app/api/plants/[id] 와 같은 목록). */
+const ROOMS = ["거실", "안방", "작업실", "테라스"] as const;
+type Room = (typeof ROOMS)[number];
+function roomOf(plant: Pick<Plant, "room" | "location">): Room {
+  if (plant.room && (ROOMS as readonly string[]).includes(plant.room)) return plant.room as Room;
+  return plant.location === "베란다" ? "테라스" : "거실";
+}
 
 /** 정리한 까닭. 서버(app/api/plants/[id])와 같은 목록. */
 const RETIRE_NOTES = ["죽음", "나눔", "철 끝남", "기타"] as const;
@@ -1183,14 +1191,16 @@ export default function Page() {
   }
 
   /** 자리 옮기기(창가↔실내). 옮긴 날은 오늘로 남는다. 실내 급수 간격이 이 날부터 다시 잡힌다. */
-  async function moveSpot(plant: Plant, location: Plant["location"]) {
-    const data = await fetchJson<{ plant: Pick<Plant, "id" | "location" | "location_since"> }>(`/api/plants/${plant.id}`, {
+  async function moveSpot(plant: Plant, room: Room) {
+    const data = await fetchJson<{ plant: Pick<Plant, "id" | "location" | "location_since" | "room"> }>(`/api/plants/${plant.id}`, {
       method: "PATCH",
-      body: JSON.stringify({ location }),
+      body: JSON.stringify({ room }),
     });
     setPlants((prev) =>
       prev.map((item) =>
-        item.id === plant.id ? { ...item, location: data.plant.location, location_since: data.plant.location_since } : item,
+        item.id === plant.id
+          ? { ...item, location: data.plant.location, location_since: data.plant.location_since, room: data.plant.room }
+          : item,
       ),
     );
   }
@@ -2262,19 +2272,19 @@ export default function Page() {
                             <div>
                               <dt>자리</dt>
                               {selectedPlant.retired_at ? (
-                                <dd>{selectedPlant.location === "베란다" ? "창가" : "실내"}</dd>
+                                <dd>{roomOf(selectedPlant)}</dd>
                               ) : (
                               <dd className="spot-pick" title={selectedPlant.location_since ? `옮긴 날 ${selectedPlant.location_since}` : undefined}>
-                                {(["베란다", "거실"] as const).map((location) => (
+                                {ROOMS.map((room) => (
                                   <button
-                                    key={location}
+                                    key={room}
                                     type="button"
-                                    className={`spot-btn${selectedPlant.location === location ? " on" : ""}`}
-                                    aria-pressed={selectedPlant.location === location}
-                                    disabled={selectedPlant.location === location || isBusy(`plant-spot:${selectedPlant.id}`)}
-                                    onClick={() => run(`plant-spot:${selectedPlant.id}`, () => moveSpot(selectedPlant, location))}
+                                    className={`spot-btn${roomOf(selectedPlant) === room ? " on" : ""}`}
+                                    aria-pressed={roomOf(selectedPlant) === room}
+                                    disabled={roomOf(selectedPlant) === room || isBusy(`plant-spot:${selectedPlant.id}`)}
+                                    onClick={() => run(`plant-spot:${selectedPlant.id}`, () => moveSpot(selectedPlant, room))}
                                   >
-                                    {location === "베란다" ? "창가" : "실내"}
+                                    {room}
                                   </button>
                                 ))}
                                 {selectedPlant.location_since && <span className="spot-since">{shortDate(selectedPlant.location_since)}~</span>}

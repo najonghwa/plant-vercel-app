@@ -12,6 +12,7 @@ export async function GET() {
        p.name,
        p.category,
        p.location,
+       p.room,
        to_char(p.location_since, 'YYYY-MM-DD') as location_since,
        to_char(p.retired_at, 'YYYY-MM-DD') as retired_at,
        p.retired_note,
@@ -45,7 +46,8 @@ export async function POST(request: Request) {
 
   const body = await request.json();
   const name = String(body.name ?? "").trim();
-  const location = String(body.location ?? "거실");
+  const room = ["거실", "안방", "작업실", "테라스"].includes(String(body.room)) ? String(body.room) : "";
+  const location = room ? (room === "테라스" ? "베란다" : "거실") : String(body.location ?? "거실");
 
   if (!name) {
     return NextResponse.json({ error: "식물 이름이 필요합니다." }, { status: 400 });
@@ -68,9 +70,9 @@ export async function POST(request: Request) {
   }
 
   const plants = await query<Plant>(
-    `insert into plants (name, category, location, water_level, sunlight, memo, difficulty, environment_recommendation, care_note)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-     returning id, name, category, location, to_char(location_since, 'YYYY-MM-DD') as location_since, to_char(retired_at, 'YYYY-MM-DD') as retired_at, retired_note, water_level, sunlight, memo, difficulty, environment_recommendation, care_note, created_at, updated_at`,
+    `insert into plants (name, category, location, water_level, sunlight, memo, difficulty, environment_recommendation, care_note, room)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     returning id, name, category, location, room, to_char(location_since, 'YYYY-MM-DD') as location_since, to_char(retired_at, 'YYYY-MM-DD') as retired_at, retired_note, water_level, sunlight, memo, difficulty, environment_recommendation, care_note, created_at, updated_at`,
     [
       name,
       String(body.category ?? ""),
@@ -81,6 +83,7 @@ export async function POST(request: Request) {
       String(body.difficulty ?? ""),
       String(body.environment_recommendation ?? ""),
       String(body.care_note ?? ""),
+      room,
     ],
   );
 

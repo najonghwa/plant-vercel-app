@@ -43,6 +43,8 @@ export async function DELETE(_request: Request, { params }: Params) {
 }
 
 const LOCATIONS = ["거실", "베란다"];
+/** 방 이름. 테라스만 찬 자리(location=베란다)로 치고 나머지는 실내(거실)로 친다. */
+const ROOMS = ["거실", "안방", "작업실", "테라스"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** 서울 날짜(YYYY-MM-DD). 서버는 UTC로 돈다. */
@@ -75,11 +77,12 @@ export async function PATCH(request: Request, { params }: Params) {
     name: string;
     category: string;
     location: string;
+    room: string;
     location_since: string | null;
     retired_at: string | null;
     retired_note: string;
   }>(
-    `select id, name, category, location,
+    `select id, name, category, location, room,
             to_char(location_since, 'YYYY-MM-DD') as location_since,
             to_char(retired_at, 'YYYY-MM-DD') as retired_at, retired_note
      from plants where id = $1`,
@@ -95,7 +98,15 @@ export async function PATCH(request: Request, { params }: Params) {
     return NextResponse.json({ error: "식물 이름이 필요합니다." }, { status: 400 });
   }
 
-  const location = body.location === undefined ? plant.location : String(body.location);
+  let room = plant.room;
+  let location = body.location === undefined ? plant.location : String(body.location);
+  if (body.room !== undefined) {
+    room = String(body.room);
+    if (!ROOMS.includes(room)) {
+      return NextResponse.json({ error: "자리는 거실·안방·작업실·테라스" }, { status: 400 });
+    }
+    location = room === "테라스" ? "베란다" : "거실";
+  }
   if (!LOCATIONS.includes(location)) {
     return NextResponse.json({ error: "자리는 거실 또는 베란다만 가능합니다." }, { status: 400 });
   }
@@ -131,9 +142,9 @@ export async function PATCH(request: Request, { params }: Params) {
     await tx(
       `update plants
        set name = $2, category = $3, location = $4, location_since = $5::date,
-           retired_at = $6::date, retired_note = $7, updated_at = now()
+           retired_at = $6::date, retired_note = $7, room = $8, updated_at = now()
        where id = $1`,
-      [id, name, category, location, locationSince, retiredAt, retiredNote],
+      [id, name, category, location, locationSince, retiredAt, retiredNote, room],
     );
     if (retiring) {
       // 정리한 화분에 펌프가 물을 주지 않게 한다. 다시 키워도 자동급수는 다시 켜야 돈다.
@@ -161,6 +172,7 @@ export async function PATCH(request: Request, { params }: Params) {
       name,
       category,
       location,
+      room,
       location_since: locationSince,
       retired_at: retiredAt,
       retired_note: retiredNote,
