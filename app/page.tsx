@@ -2466,9 +2466,16 @@ export default function Page() {
                           <div className="advice-grid">
                             <div className="advice-now">
                               <ol className="advice-lines">
-                                {adviceLines(current.advice).map((line, index) => (
-                                  <li key={index}>{line}</li>
-                                ))}
+                                {adviceLines(current.advice).map((line, index) => {
+                                  // "할 일 — 까닭" 으로 쓰인 줄은 할 일을 굵게, 까닭을 아래 줄에 작게.
+                                  const cut = line.indexOf(" — ");
+                                  return (
+                                    <li key={index}>
+                                      <b>{cut < 0 ? line : line.slice(0, cut)}</b>
+                                      {cut >= 0 && <span className="advice-why">{line.slice(cut + 3)}</span>}
+                                    </li>
+                                  );
+                                })}
                               </ol>
                               {rateButtons(current)}
                             </div>
@@ -2476,9 +2483,16 @@ export default function Page() {
                               <div className="advice-notes">
                                 <div className="advice-sub">관찰 노트</div>
                                 <ul>
-                                  {adviceLines(current.notes).map((line, index) => (
-                                    <li key={index}>{line}</li>
-                                  ))}
+                                  {adviceLines(current.notes).map((line, index) => {
+                                    // 앞머리(날짜 "10-24" 또는 "급수 간격:")를 왼쪽 칸에 세운다.
+                                    const hit = /^(\d{1,2}-\d{1,2}(?:~\d{1,2}(?:-\d{1,2})?)?)\s+(.+)$/.exec(line) ?? /^([^:：]{1,10})[:：]\s*(.+)$/.exec(line);
+                                    return (
+                                      <li key={index}>
+                                        <span className="note-key">{hit ? hit[1].replace("-", "·") : ""}</span>
+                                        <span>{hit ? hit[2] : line}</span>
+                                      </li>
+                                    );
+                                  })}
                                 </ul>
                               </div>
                             )}

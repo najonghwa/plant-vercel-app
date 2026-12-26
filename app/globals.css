@@ -6869,3 +6869,14 @@ body {
 .day-record { padding: 6px 8px; align-items: center; }
 .day-record .icon-btn { border: 0; background: none; width: 30px; height: 30px; }
 .day-record-note { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* AI 조언 — 할 일은 굵게, 까닭은 아래 작게 · 관찰 노트는 앞머리 칸을 세운 표 */
+.advice-lines li { padding-top: 9px; padding-bottom: 9px; line-height: 1.5; }
+.advice-lines li b { display: block; font-size: 14.5px; font-weight: 700; color: var(--ink); }
+.advice-lines li .advice-why { display: block; margin-top: 2px; font-size: 13px; color: var(--ink-soft); }
+.advice-notes { border-left: 0; padding: 10px 12px; border-radius: 8px; }
+.advice-notes ul { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; }
+.advice-notes li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; padding: 5px 0; border-top: 1px solid var(--line-soft); font-size: 13px; line-height: 1.5; }
+.advice-notes li:first-child { border-top: 0; }
+.advice-notes li::before { content: none; }
+.advice-notes .note-key { color: var(--ink-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
