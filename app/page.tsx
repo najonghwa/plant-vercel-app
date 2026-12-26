@@ -631,6 +631,12 @@ export default function Page() {
   const [calendarMonth, setCalendarMonth] = useState(today.slice(0, 7));
   // 날짜를 눌렀을 때만 그날의 기록 창을 띄운다. 늘 띄워두면 달력 옆이 지저분하다.
   const [dayOpen, setDayOpen] = useState(false);
+  // 식물 상세는 정보와 기록(사진)을 나눠 본다. 기록까지 스크롤해 내려가지 않게.
+  const [detailView, setDetailView] = useState<"info" | "records">("info");
+  /** 상세를 어느 탭에서 열었는지. 뒤로 가면 그 탭으로 돌아간다. */
+  const detailFromRef = useRef<"dashboard" | "analysis" | "photos" | "water">("analysis");
+  /** 폰의 뒤로 가기가 할 일. 닫을 것이 있으면 닫고 true, 없으면 false(앱을 나감). */
+  const backRef = useRef<() => boolean>(() => false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyKeys, setBusyKeys] = useState<string[]>([]);
@@ -1119,7 +1125,42 @@ export default function Page() {
   }
 
   /** 대시보드에서 식물을 고르면 그 식물의 분석·기록 화면으로 넘어간다. */
+  // 폰의 뒤로 가기: 열린 창 → 식물 상세 → 다른 탭 순으로 닫고, 관리판에서 한 번 더 누르면 나간다.
+  backRef.current = () => {
+    if (recordView) {
+      setRecordView(null);
+      return true;
+    }
+    if (dayOpen) {
+      setDayOpen(false);
+      return true;
+    }
+    if (activeTab === "analysis" && selectedPlantId) {
+      setSelectedPlantId("");
+      if (detailFromRef.current !== "analysis") setActiveTab(detailFromRef.current);
+      return true;
+    }
+    if (activeTab !== "dashboard") {
+      setActiveTab("dashboard");
+      return true;
+    }
+    return false;
+  };
+
+  useEffect(() => {
+    // 기록 한 칸을 미리 쌓아 두고, 뒤로 가기가 그 칸을 쓰면 닫을 것을 닫은 뒤 다시 쌓는다.
+    window.history.pushState({ sf: true }, "");
+    const onPop = () => {
+      if (backRef.current()) window.history.pushState({ sf: true }, "");
+      else window.history.back();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   function openPlantAnalysis(plantId: string) {
+    detailFromRef.current = activeTab;
+    setDetailView("info");
     setSelectedPlantId(plantId);
     setActiveTab("analysis");
   }
@@ -1912,7 +1953,6 @@ export default function Page() {
                       : null;
                     const careBare = Boolean(careDone && !careDone.has_image && careDone.note.trim() === careMode);
                     const wateredOnDate = plant.logs.some((log) => log.watered_at.slice(0, 10) === waterDate);
-                    const dateLabel = waterDate === today ? "" : ` ${waterDate.slice(5).replace("-", "/")}`;
                     return (
                       <article
                         className={`pcard tone-${status.className}`}
@@ -1992,7 +2032,7 @@ export default function Page() {
                                 disabled={isBusy(`care:${plant.id}`)}
                                 onClick={() => (careBare ? cancelCare(careDone) : openRecord(careDone))}
                               >
-                                <CheckCircle size={15} />{dateLabel} {careMode}{careBare ? " 완료" : " · 보기"}
+                                <CheckCircle size={15} />{careMode}{careBare ? " 완료" : " · 보기"}
                               </button>
                             ) : (
                               <button
@@ -2000,7 +2040,7 @@ export default function Page() {
                                 disabled={isBusy(`care:${plant.id}`)}
                                 onClick={() => quickCare(plant, careMode, waterDate)}
                               >
-                                <CareArt kind={careMode} />{dateLabel} {careMode}
+                                <CareArt kind={careMode} />{careMode}
                               </button>
                             )
                           ) : wateredOnDate ? (
@@ -2009,7 +2049,7 @@ export default function Page() {
                               disabled={isBusy(`water:${plant.id}`)}
                               onClick={() => cancelWateringOn(plant, waterDate)}
                             >
-                              <CheckCircle size={15} />{dateLabel} 급수 완료
+                              <CheckCircle size={15} />급수 완료
                             </button>
                           ) : (
                             <button
@@ -2017,7 +2057,7 @@ export default function Page() {
                               disabled={isBusy(`water:${plant.id}`)}
                               onClick={() => quickWater(plant)}
                             >
-                              <Droplets size={15} />{dateLabel} 급수
+                              <Droplets size={15} />급수
                             </button>
                           )}
                           <button
@@ -2134,7 +2174,11 @@ export default function Page() {
                           key={plant.id}
                           type="button"
                           className="pick-item retired"
-                          onClick={() => setSelectedPlantId(plant.id)}
+                          onClick={() => {
+                            detailFromRef.current = "analysis";
+                            setDetailView("info");
+                            setSelectedPlantId(plant.id);
+                          }}
                         >
                           <span className="pick-art">
                             <PlantArt name={plant.name} category={plant.category} />
@@ -2168,6 +2212,24 @@ export default function Page() {
                         <span className="latin h2-latin">{latinNameFor(selectedPlant.name)}</span>
                       )}
                     </h2>
+                    <div className="view-switch detail-switch" role="group" aria-label="보는 것">
+                      <button
+                        type="button"
+                        className={`rf-chip ${detailView === "info" ? "on" : ""}`}
+                        aria-pressed={detailView === "info"}
+                        onClick={() => setDetailView("info")}
+                      >
+                        정보
+                      </button>
+                      <button
+                        type="button"
+                        className={`rf-chip ${detailView === "records" ? "on" : ""}`}
+                        aria-pressed={detailView === "records"}
+                        onClick={() => setDetailView("records")}
+                      >
+                        기록 <b>{ownedEntries.length}</b>
+                      </button>
+                    </div>
                     {selectedPlant.retired_at && (
                       <div className="retired-actions">
                         <span className="spot-pick">
@@ -2226,6 +2288,7 @@ export default function Page() {
                     )}
                   </div>
 
+                  {detailView === "info" && (<>
                   <div className="plate plate-3">
                     <figure className="plate-figure">
                       <div className="plate-art">
@@ -2434,6 +2497,9 @@ export default function Page() {
                     )}
                   </div>
 
+                  </>)}
+
+                  {detailView === "records" && (
                   <div className="journal">
                     <div className="chart-title journal-title">
                       <span><StickyNote size={15} /> 이 식물의 기록</span>
@@ -2475,6 +2541,7 @@ export default function Page() {
                       </div>
                     )}
                   </div>
+                  )}
 
               </div>
             </section>
