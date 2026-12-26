@@ -34,6 +34,7 @@ import { PlantArt } from "@/lib/plantArt";
 import { CARE_KINDS, CareArt, careOf, withCare, type CareKind } from "@/lib/care";
 import { noteFor } from "@/lib/plantNotes";
 import { careProfiles } from "@/lib/careProfiles";
+import { SEASON_NAMES, seasonOf, seasonsFor } from "@/lib/plantSeasons";
 import { plannedInterval, wateringGaps as intervalGaps, type DailyTemps } from "@/lib/wateringInterval";
 
 /** 머리의 되돌리기가 무를 수 있는 일. 관리판에서 한 번 눌러 남긴 것만 쌓는다. */
@@ -1725,7 +1726,7 @@ export default function Page() {
       const label = recordFilter === "none" ? "공통" : nameOf.get(recordFilter);
       if (label) options.push({ key: recordFilter, n: 0, label });
     }
-    return options.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, "ko"));
+    return options.sort((a, b) => a.label.localeCompare(b.label, "ko"));
   }, [recordCounts, allModel, recordFilter]);
   const maxGap = Math.max(1, ...analysisGaps.map((item) => item.gap));
 
@@ -2329,7 +2330,21 @@ export default function Page() {
                               <p className="species-para">{note.origin}</p>
                               <p className="species-para">{note.character}</p>
                               <p className="species-para">{note.features}</p>
-                              <p className="species-para">{note.season}</p>
+                              {(() => {
+                                const seasons = seasonsFor(selectedPlant.name);
+                                if (!seasons) return <p className="species-para">{note.season}</p>;
+                                const now = seasonOf(Number(today.slice(5, 7)));
+                                return (
+                                  <dl className="species-facts season-table">
+                                    {SEASON_NAMES.map((name) => (
+                                      <div key={name} className={name === now ? "now" : undefined}>
+                                        <dt>{name}</dt>
+                                        <dd>{seasons[name]}</dd>
+                                      </div>
+                                    ))}
+                                  </dl>
+                                );
+                              })()}
                               <dl className="species-facts">
                                 <div><dt>빛</dt><dd>{note.light}</dd></div>
                                 <div><dt>물</dt><dd>{note.water}</dd></div>
@@ -2769,7 +2784,8 @@ export default function Page() {
                             <span className="day-plants">
                               {dayNames.map((name) => (
                                 <span className="day-plant" key={name} title={name}>
-                                  {name}
+                                  <span className="full">{name}</span>
+                                  <span className="short">{name.replace(/\s/g, "").slice(0, 3)}</span>
                                 </span>
                               ))}
 
@@ -2781,24 +2797,20 @@ export default function Page() {
                   </div>
                 ) : (
                   <>
-                    <div className="record-filter" role="group" aria-label="식물별로 보기">
-                      <button
-                        type="button"
-                        className={`rf-chip ${recordFilter === "" ? "on" : ""}`}
-                        onClick={() => setRecordFilter("")}
+                    <div className="record-filter">
+                      <select
+                        className="select record-filter-select"
+                        aria-label="식물"
+                        value={recordFilter}
+                        onChange={(event) => setRecordFilter(event.target.value)}
                       >
-                        전체 <b>{recordTotal}</b>
-                      </button>
-                      {recordFilterOptions.map((option) => (
-                        <button
-                          type="button"
-                          key={option.key}
-                          className={`rf-chip ${recordFilter === option.key ? "on" : ""}`}
-                          onClick={() => setRecordFilter(option.key)}
-                        >
-                          {option.label} <b>{option.n}</b>
-                        </button>
-                      ))}
+                        <option value="">전체 {recordTotal}</option>
+                        {recordFilterOptions.map((option) => (
+                          <option key={option.key} value={option.key}>
+                            {option.label} {option.n}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
                     {isBusy("photos") || (recordFilter && isBusy(`records:${recordFilter}`)) ? (
